@@ -2,10 +2,52 @@
 
 World Rack::Test::Methods
 
-Given /^the following "([^\"]*)"(?: rows)? exist:$/ do |resource, table|
-  data = table.hashes.map { |h| h.deep_transform_keys! &:underscore }
-  data.each do |attributes|
-    create(resource.singularize.underscore, attributes.transform_values(&:presence))
+Given /^the following "([^\"]*)"(?: rows)? exist:$/ do |resource, rows|
+  hashes  = rows.hashes.map { |h| h.transform_keys { |k| k.underscore.to_sym } }
+  factory = resource.singularize.underscore.to_sym
+
+  hashes.each do |hash|
+    hash.transform_values!(&:presence)
+        .compact!
+
+    # explicitly parse metadata column for clickhouse
+    if hash.key?(:metadata)
+      hash[:metadata] = JSON.parse(hash[:metadata])
+    end
+
+    # FIXME(ezekg) treating release models a bit differently for convenience
+    case factory
+    when :account
+      domains = hash.delete(:sso_organization_domains)&.split(/,\s*/)
+      if domains.present? && domains.any?
+        hash[:sso_organization_domains] = domains
+      end
+
+      create(:account, **hash)
+    when :release
+      codes = hash.delete(:entitlements)&.split(/,\s*/)
+      if codes.present? && codes.any?
+        entitlements = codes.map {{ entitlement: Entitlement.find_by!(code: it) }}
+
+        hash[:constraints_attributes] = entitlements
+      end
+
+      hash[:channel_attributes]  = { key: hash.delete(:channel) }
+
+      create(:release, **hash)
+    when :artifact
+      hash[:platform_attributes] = { key: hash.delete(:platform) }
+      hash[:arch_attributes]     = { key: hash.delete(:arch)     }
+      hash[:filetype_attributes] = { key: hash.delete(:filetype) }
+
+      create(:artifact, **hash)
+    when :package
+      hash[:engine_attributes] = { key: hash.delete(:engine) }
+
+      create(:package, **hash)
+    else
+      create(factory, **hash)
+    end
   end
 end
 
@@ -54,10 +96,14 @@ end
 
 Given /^the current account is "([^\"]*)"$/ do |id|
   @account = FindByAliasService.call(Account, id:, aliases: :slug)
+
+  if Keygen.singleplayer?
+    stub_env 'KEYGEN_ACCOUNT_ID', @account.id
+  end
 end
 
 Given /^the current environment is "([^\"]*)"$/ do |id|
-  Current.environment = FindByAliasService.call(@account.environments, id:, aliases: :code)
+  Current.environment = @environment = FindByAliasService.call(@account.environments, id:, aliases: :code)
 end
 
 Given /^there exists (\d+) "([^\"]*)"$/ do |count, resource|
@@ -91,7 +137,7 @@ Given /^the account "([^\"]*)" has (\d+) (?:([\w+]+) )?"([^\"]*)"$/ do |id, coun
   end
 end
 
-Given /^the account "([^\"]*)" has (\d+) (?:([\w+]+) )?"([^\"]*)" with the following:$/ do |id, count, traits, resource, body|
+Given /^the account "([^\"]*)" has (\d+) (?:([\w+]+) )?"([^\"]*)" with the following(?: attributes)?:$/ do |id, count, traits, resource, body|
   body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
 
   account = FindByAliasService.call(Account, id:, aliases: :slug)
@@ -118,6 +164,36 @@ Given /^the current account has the following attributes:$/ do |body|
   @account.update!(attributes)
 end
 
+Given /^the current account has SSO (?:configured|stubbed) for "([^\"]*)"$/ do |domain|
+  allow(WorkOS::SSO).to receive(:authorization_url).and_wrap_original do |*, domain_hint:, login_hint:, state:, **|
+    dec = Keygen::EE::SSO.decrypt_state(state, secret_key: @account.secret_key)
+    enc = Base64.urlsafe_encode64(dec.to_json, padding: false)
+
+    "https://api.workos.test/sso/authorize?domain_hint=#{domain_hint}&login_hint=#{login_hint}&state=#{enc}"
+  end
+
+  @account.update!(
+    sso_organization_id: @account.sso_organization_id.presence || "test_org_#{SecureRandom.hex}",
+    sso_organization_domains: @account.sso_organization_domains.presence || [domain],
+  )
+end
+
+Given /^the account "([^\"]*)" has SSO (?:configured|stubbed) for "([^\"]*)"$/ do |id, domain|
+  account = FindByAliasService.call(Account, id:, aliases: :slug)
+
+  allow(WorkOS::SSO).to receive(:authorization_url).and_wrap_original do |*, domain_hint:, login_hint:, state:, **|
+    dec = Keygen::EE::SSO.decrypt_state(state, secret_key: account.secret_key)
+    enc = Base64.urlsafe_encode64(dec.to_json, padding: false)
+
+    "https://api.workos.test/sso/authorize?domain_hint=#{domain_hint}&login_hint=#{login_hint}&state=#{enc}"
+  end
+
+  account.update!(
+    sso_organization_id: account.sso_organization_id.presence || "test_org_#{SecureRandom.hex}",
+    sso_organization_domains: account.sso_organization_domains.presence || [domain],
+  )
+end
+
 Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)"$/ do |count, traits, resource|
   traits = traits&.split('+')&.map(&:to_sym)
 
@@ -126,7 +202,7 @@ Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)"$/ do |count, trai
   end
 end
 
-Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)" with the following:$/ do |count, traits, resource, body|
+Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)" with the following(?: attributes)?:$/ do |count, traits, resource, body|
   body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
 
   attrs  = JSON.parse(body).deep_transform_keys!(&:underscore)
@@ -142,7 +218,12 @@ Given /^the current account has the following "([^\"]*)" rows:$/ do |resource, r
   factory = resource.singularize.underscore.to_sym
 
   hashes.each do |hash|
-    hash.transform_values! { _1.presence }
+    hash.transform_values!(&:presence)
+
+    # explicitly parse metadata column for clickhouse
+    if hash.key?(:metadata)
+      hash[:metadata] = JSON.parse(hash[:metadata])
+    end
 
     # FIXME(ezekg) Treating releases a bit differently for convenience
     case factory
@@ -173,6 +254,24 @@ Given /^the current account has the following "([^\"]*)" rows:$/ do |resource, r
       hash[:engine_attributes] = { key: hash.delete(:engine) }
 
       create(:package,
+        account: @account,
+        **hash,
+      )
+    when :event_log
+      if event = hash.delete(:event)
+        hash[:event_type_id] = EventType.lookup_id_by_event(event)
+      end
+
+      create(:event_log,
+        account: @account,
+        **hash,
+      )
+    when :event_spark
+      if event = hash.delete(:event)
+        hash[:event_type_id] = EventType.lookup_id_by_event(event)
+      end
+
+      create(:event_spark,
         account: @account,
         **hash,
       )
@@ -208,6 +307,10 @@ Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)" (?:with|for|in) (
         @account.release_packages
       when 'engines'
         @account.release_engines
+      when 'platforms'
+        @account.release_platforms
+      when 'arches'
+        @account.release_arches
       else
         @account.send(assoc_name.pluralize.underscore)
       end
@@ -246,7 +349,7 @@ Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)" (?:with|for|in) (
   end
 end
 
-Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)" (?:with|for|in) (?:all|each) "([^\"]*)" with the following:$/ do |count, traits, resource, association, body|
+Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)" (?:with|for|in) (?:all|each) "([^\"]*)" with the following(?: attributes)?:$/ do |count, traits, resource, association, body|
   body   = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
   attrs  = JSON.parse(body).deep_transform_keys!(&:underscore)
   traits = traits&.split('+')&.map(&:to_sym)
@@ -375,7 +478,7 @@ Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)" (?:with|for|in) t
   end
 end
 
-Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)" (?:with|for|in) the (\w+) "([^\"]*)" with the following:$/ do |count, traits, resource, index, association, body|
+Given /^the current account has (\d+) (?:([\w+]+) )?"([^\"]*)" (?:with|for|in) the (\w+) "([^\"]*)" with the following(?: attributes)?:$/ do |count, traits, resource, index, association, body|
   body   = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
   attrs  = JSON.parse(body).deep_transform_keys!(&:underscore)
   traits = traits&.split('+')&.map(&:to_sym)
@@ -417,6 +520,8 @@ Given /^the current account has (\d+) "([^\"]*)" using "([^\"]*)"$/ do |count, r
       @crypt << create(resource.singularize.underscore, :rsa_2048_pkcs1_pss_sign_v2, account: @account, key: SecureRandom.hex)
     when 'ED25519_SIGN'
       @crypt << create(resource.singularize.underscore, :ed25519_sign, account: @account, key: SecureRandom.hex)
+    when 'ECDSA_P256_SIGN'
+      @crypt << create(resource.singularize.underscore, :ecdsa_p256_sign, account: @account, key: SecureRandom.hex)
     end
   end
 end
@@ -475,8 +580,8 @@ Given /^(?:all|the) "([^\"]*)" have the following attributes:$/ do |resource, bo
     end
 
   resources.each {
-    _1.assign_attributes(attrs)
-    _1.save!(validate: false)
+    it.assign_attributes(attrs)
+    it.save!(validate: false)
   }
 end
 
@@ -488,8 +593,8 @@ Given /^the first (\d+) "([^\"]*)" have the following attributes:$/ do |count, r
                       .first(count)
 
   resources.each {
-    _1.assign_attributes(attrs)
-    _1.save!(validate: false)
+    it.assign_attributes(attrs)
+    it.save!(validate: false)
   }
 end
 
@@ -501,8 +606,8 @@ Given /^the last (\d+) "([^\"]*)" have the following attributes:$/ do |count, re
                       .last(count)
 
   resources.each {
-    _1.assign_attributes(attrs)
-    _1.save!(validate: false)
+    it.assign_attributes(attrs)
+    it.save!(validate: false)
   }
 end
 
@@ -513,8 +618,8 @@ Given /^(\d+) "([^\"]*)" (?:have|has) the following attributes:$/ do |count, res
   resources = @account.send(resource.pluralize.underscore).limit(count)
 
   resources.each {
-    _1.assign_attributes(attrs)
-    _1.save!(validate: false)
+    it.assign_attributes(attrs)
+    it.save!(validate: false)
   }
 end
 
@@ -546,8 +651,8 @@ Given /^(?:the )?"([^\"]*)" (\d+)(?:\.\.(\.)?)(\d+) (?:have|has) the following a
           end
 
   slice.each {
-    _1.assign_attributes(attrs)
-    _1.save!(validate: false)
+    it.assign_attributes(attrs)
+    it.save!(validate: false)
   }
 end
 
@@ -590,6 +695,10 @@ Given /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "(
       @account.release_artifacts.send(named_idx)
     when "package"
       @account.release_packages.send(named_idx)
+    when "platform"
+      @account.release_platforms.send(named_idx)
+    when "arch"
+      @account.release_arches.send(named_idx)
     else
       @account.send(resource.pluralize.underscore).send(named_idx)
     end
@@ -800,10 +909,9 @@ Given /^AWS S3 is (responding with a 200 status|responding with a 404 status|tim
   }
 end
 
-Given /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "([^\"]*)" of account "([^\"]*)" has the following attributes:$/ do |i, resource, id, body|
-  body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
-
+Given /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "([^\"]*)" (?:for|of) account "([^\"]*)" has the following attributes:$/ do |i, resource, id, body|
   account = FindByAliasService.call(Account, id:, aliases: :slug)
+  body    = parse_placeholders(body, bearer: @bearer, crypt: @crypt, account:)
   numbers = {
     "first"   => 0,
     "second"  => 1,
@@ -812,8 +920,9 @@ Given /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "(
     "fifth"   => 4,
     "sixth"   => 5,
     "seventh" => 6,
-    "eighth"   => 7,
-    "ninth"   => 8
+    "eighth"  => 7,
+    "ninth"   => 8,
+    "last"    => -1,
   }
 
   m = account.send(resource.pluralize.underscore).all.send(:[], numbers[i])
@@ -825,10 +934,9 @@ Given /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "(
   m.save!(validate: false)
 end
 
-Given /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "([^\"]*)" of account "([^\"]*)" has the following metadata:$/ do |i, resource, id, body|
-  body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
-
+Given /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "([^\"]*)" (?:for|of) account "([^\"]*)" has the following metadata:$/ do |i, resource, id, body|
   account = FindByAliasService.call(Account, id:, aliases: :slug)
+  body    = parse_placeholders(body, bearer: @bearer, crypt: @crypt, account:)
   numbers = {
     "first"   => 0,
     "second"  => 1,
@@ -837,8 +945,9 @@ Given /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "(
     "fifth"   => 4,
     "sixth"   => 5,
     "seventh" => 6,
-    "eighth"   => 7,
-    "ninth"   => 8
+    "eighth"  => 7,
+    "ninth"   => 8,
+    "last"    => -1,
   }
 
   m = account.send(resource.pluralize.underscore).all.send(:[], numbers[i])
@@ -958,13 +1067,52 @@ Then /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "li
     "fifth"   => 4,
     "sixth"   => 5,
     "seventh" => 6,
-    "eighth"   => 7,
-    "ninth"   => 8
+    "eighth"  => 7,
+    "ninth"   => 8,
+    "last"    => -1,
   }
   index = numbers[word_index]
   model = @account.licenses.all[index]
 
   expect(model.machines_core_count).to eq model.machines.sum(:cores)
+end
+
+Then /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "license" should have a correct machine memory count$/ do |word_index|
+  numbers = {
+    "first"   => 0,
+    "second"  => 1,
+    "third"   => 2,
+    "fourth"  => 3,
+    "fifth"   => 4,
+    "sixth"   => 5,
+    "seventh" => 6,
+    "eighth"  => 7,
+    "ninth"   => 8,
+    "last"    => -1,
+  }
+  index = numbers[word_index]
+  model = @account.licenses.all[index]
+
+  expect(model.machines_memory_count).to eq model.machines.sum(:memory)
+end
+
+Then /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "license" should have a correct machine disk count$/ do |word_index|
+  numbers = {
+    "first"   => 0,
+    "second"  => 1,
+    "third"   => 2,
+    "fourth"  => 3,
+    "fifth"   => 4,
+    "sixth"   => 5,
+    "seventh" => 6,
+    "eighth"  => 7,
+    "ninth"   => 8,
+    "last"    => -1,
+  }
+  index = numbers[word_index]
+  model = @account.licenses.all[index]
+
+  expect(model.machines_disk_count).to eq model.machines.sum(:disk)
 end
 
 Then /^the (first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|last) "license" should have an? (\w+) within seconds of "([^\"]+)"$/ do |index_in_words, attr_name, value|
@@ -1039,14 +1187,62 @@ Then /^the (?!account)(\w+) "([^\"]*)" should have (\w+) "([^\"]+)"$/ do |index_
   expect(count).to eq(expected_count.to_i)
 end
 
-Then /^the (first|second|third|fourth|fifth|last) "([^\"]*)" for account "([^\"]*)" should have the following attributes:$/ do |index_in_words, model_name, account_id, body|
-  body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
-
+Then /^the (first|second|third|fourth|fifth|last) "([^\"]*)" (?:for|of) account "([^\"]*)" should have the following attributes:$/ do |index_in_words, model_name, account_id, body|
   account = FindByAliasService.call(Account, id: account_id, aliases: :slug)
+  body    = parse_placeholders(body, bearer: @bearer, crypt: @crypt, account:)
   model   = account.send(model_name.pluralize).send(index_in_words)
   attrs   = JSON.parse(body).deep_transform_keys(&:underscore)
 
   expect(model.attributes).to include attrs
+end
+
+Then /^the current account should have (\d+) "([^\"]*)" admins?$/ do |count, role|
+  scope = case role
+          in /^developer$/
+            @account.users.with_role(:developer)
+          in /^sales(?:[-_]agent)?$/
+            @account.users.with_role(:sales_agent)
+          in /^support(?:[-_]agent)?$/
+            @account.users.with_role(:support_agent)
+          in /^read[-_]?only$/
+            @account.users.with_role(:read_only)
+          end
+
+  expect(scope.count).to eq count.to_i
+end
+
+Then /^the account "([^\"]*)" should have (\d+) "([^\"]*)" admins?$/ do |id, count, role|
+  account = FindByAliasService.call(Account, id:, aliases: :slug)
+  scope   = case role
+            in /^developer$/
+              account.users.with_role(:developer)
+            in /^sales(?:[-_]agent)?$/
+              account.users.with_role(:sales_agent)
+            in /^support(?:[-_]agent)?$/
+              account.users.with_role(:support_agent)
+            in /^read[-_]?only$/
+              account.users.with_role(:read_only)
+            end
+
+  expect(scope.count).to eq count.to_i
+end
+
+Then /^the (first|second|third|fourth|fifth|last) "([^\"]*)" admin (?:for|of) account "([^\"]*)" should have the following attributes:$/ do |index_in_words, role, account_id, body|
+  account = FindByAliasService.call(Account, id: account_id, aliases: :slug)
+  body    = parse_placeholders(body, bearer: @bearer, crypt: @crypt, account:)
+  attrs   = JSON.parse(body).deep_transform_keys(&:underscore)
+  record  = case role
+            in /^developer$/
+              account.users.with_role(:developer).send(index_in_words)
+            in /^sales(?:[-_]agent)?$/
+              account.users.with_role(:sales_agent).send(index_in_words)
+            in /^support(?:[-_]agent)?$/
+              account.users.with_role(:support_agent).send(index_in_words)
+            in /^read[-_]?only$/
+              account.users.with_role(:read_only).send(index_in_words)
+            end
+
+  expect(record.attributes).to include attrs
 end
 
 Then /^the (first|second|third|fourth|fifth|last) "([^\"]*)" should have the following attributes:$/ do |index_in_words, model_name, body|
@@ -1086,7 +1282,7 @@ end
 Then /^the (first|second|third|fourth|fifth|last) "([^\"]*)" should have the following relationships:$/ do |word_index, resource, body|
   body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
   json = JSON.parse(last_response.body)
-  data = json['data'].select { _1['type'] == resource.pluralize }
+  data = json['data'].select { it['type'] == resource.pluralize }
                      .send(word_index)
 
   expect(data['relationships']).to include JSON.parse(body)
@@ -1095,7 +1291,7 @@ end
 Then /^the (first|second|third|fourth|fifth|last) "([^\"]*)" should have the following data:$/ do |word_index, resource, body|
   body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
   json = JSON.parse(last_response.body)
-  data = json['data'].select { _1['type'] == resource.pluralize }
+  data = json['data'].select { it['type'] == resource.pluralize }
                      .send(word_index)
 
   expect(data).to include JSON.parse(body)
@@ -1106,4 +1302,10 @@ Given /^the (first|second|third|fourth|fifth|last) "release" should (be|not be) 
   expected = named_scenario == 'be'
 
   expect(release.yanked_at.present?).to be expected
+end
+
+Given /^there should be (\d+) "([^\"]*)"$/ do |count, model_name|
+  model = model_name.singularize.classify.constantize
+
+  expect(model.count).to eq count.to_i
 end

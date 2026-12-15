@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class ReleasePackage < ApplicationRecord
+  include Keygen::PortableClass
   include Environmental
   include Accountable
   include Limitable
@@ -18,14 +19,24 @@ class ReleasePackage < ApplicationRecord
   has_many :releases,
     inverse_of: :package,
     dependent: :destroy_async
+  has_many :manifests,
+    through: :releases
+  has_many :descriptors,
+    through: :releases
   has_many :artifacts,
     through: :releases,
     source: :artifacts
+  has_many :platforms,
+    through: :artifacts
 
   has_environment default: -> { product&.environment_id }
   has_account default: -> { product&.account_id }, inverse_of: :release_packages
 
   accepts_nested_attributes_for :engine
+
+  # see: https://peps.python.org/pep-0503/#normalized-names
+  before_save -> { self.key = key.gsub(/[-_.]+/, '-') },
+    if: -> { pypi? && key_changed? }
 
   validates :product,
     scope: { by: :account_id }
@@ -47,13 +58,45 @@ class ReleasePackage < ApplicationRecord
     allow_blank: false,
     presence: true
 
+  validates :metadata,
+    json: {
+      maximum_bytesize: 16.kilobytes,
+      maximum_depth: 4,
+      maximum_keys: 64,
+    }
+
+  scope :search_id, -> (term) {
+    identifier = term.to_s
+    return none if
+      identifier.empty?
+
+    return where(id: identifier) if
+      UUID_RE.match?(identifier)
+
+    where('release_packages.id::text ILIKE ?', "%#{sanitize_sql_like(identifier)}%")
+  }
+
+  scope :search_key, -> (term) {
+    return none if
+      term.blank?
+
+    where('release_packages.key ILIKE ?', "%#{sanitize_sql_like(term)}%")
+  }
+
+  scope :search_name, -> (term) {
+    return none if
+      term.blank?
+
+    where('release_packages.name ILIKE ?', "%#{sanitize_sql_like(term)}%")
+  }
+
   scope :for_product, -> id {
     joins(:product).where(product: { id: })
   }
 
   scope :for_user, -> user {
     joins(product: %i[licenses])
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(
         product: { distribution_strategy: ['LICENSED', nil] },
         licenses: { id: License.for_user(user) },
@@ -61,20 +104,20 @@ class ReleasePackage < ApplicationRecord
       .distinct
       .union(open)
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
 
   scope :for_license, -> id {
     joins(product: %i[licenses])
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(
         product: { distribution_strategy: ['LICENSED', nil] },
         licenses: { id: },
       )
       .union(open)
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
 
@@ -95,6 +138,18 @@ class ReleasePackage < ApplicationRecord
   scope :for_engine_key, -> key { joins(:engine).where(release_engines: { key: }) }
   scope :pypi,           ->     { for_engine_key('pypi') }
   scope :tauri,          ->     { for_engine_key('tauri') }
+  scope :raw,            ->     { for_engine_key('raw') }
+  scope :rubygems,       ->     { for_engine_key('rubygems') }
+  scope :npm,            ->     { for_engine_key('npm') }
+  scope :oci,            ->     { for_engine_key('oci') }
+
+  delegate :pypi?, :tauri?, :raw?, :rubygems?, :npm?, :oci?,
+    to: :engine,
+    allow_nil: true
+
+  delegate :open?, :closed?, :licensed?,
+    to: :product,
+    allow_nil: true
 
   def engine_id? = release_engine_id?
   def engine_id  = release_engine_id

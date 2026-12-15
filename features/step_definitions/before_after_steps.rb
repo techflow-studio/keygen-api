@@ -14,103 +14,90 @@ RequestMigrations.supported_versions.each do |version|
   end
 end
 
+Before '@api/priv' do
+  @api_version = '-' # private api prefix
+end
+
 # FIXME(ezekg) This is super hacky but there's no easy way to disable
 #              bullet outside of adding controller filters
 Before("@skip/bullet") { Bullet.instance_variable_set :@enable, false }
-After("@skip/bullet") { Bullet.instance_variable_set :@enable, true }
+After("@skip/bullet")  { Bullet.instance_variable_set :@enable, true }
+
+# make sure we always have a clean slate
+BeforeAll do
+  DatabaseCleaner.clean_with :truncation, except: %w[event_types permissions]
+  Rails.cache.clear
+end
+
+# run subset of active jobs inline so data is immediately available
+ACTIVE_JOBS_TO_RUN_INLINE = [
+  ActiveRecord::DestroyAssociationAsyncJob,
+  DualWrites::BulkReplicationJob,
+  DualWrites::ReplicationJob,
+  AsyncDestroyable::DestroyAsyncJob,
+  AsyncCreatable::CreateAsyncJob,
+  AsyncUpdatable::UpdateAsyncJob,
+  AsyncTouchable::TouchAsyncJob,
+]
+
+Around do |_, scenario|
+  adapter_was, ActiveJob::Base.queue_adapter = ActiveJob::Base.queue_adapter, :test
+
+  perform_enqueued_jobs only: ACTIVE_JOBS_TO_RUN_INLINE do
+    scenario.call
+  end
+ensure
+  ActiveJob::Base.queue_adapter = adapter_was
+end
 
 Before do |scenario|
   # Skip CE tests if we're running in an EE env, and vice-versa
   # for EE tests in a CE env.
   return skip_this_scenario if
-    Keygen.ee? && scenario.tags.any? { _1.name == '@ce' } ||
-    Keygen.ce? && scenario.tags.any? { _1.name == '@ee' }
+    Keygen.ee? && scenario.tags.any? { it.name == '@ce' } ||
+    Keygen.ce? && scenario.tags.any? { it.name == '@ee' }
 
   # Skip multiplayer if we're running in singleplayer mode,
   # and vice-versa for singleplayer in multiplayer mode.
   return skip_this_scenario if
-    Keygen.singleplayer? && scenario.tags.any? { _1.name == '@mp' } ||
-    Keygen.multiplayer? && scenario.tags.any? { _1.name == '@sp' }
+    Keygen.singleplayer? && scenario.tags.any? { it.name == '@mp' } ||
+    Keygen.multiplayer? && scenario.tags.any? { it.name == '@sp' }
+
+  # skip clickhouse-specific scenarios if disabled
+  return skip_this_scenario if
+    !Keygen.database.clickhouse_enabled? && scenario.tags.any? { it.name == '@clickhouse' }
 
   # And of course, skip if we need to skip.
   return skip_this_scenario if
-    scenario.tags.any? { _1.name == '@skip' }
-
-  Bullet.start_request if Bullet.enable?
+    scenario.tags.any? { it.name == '@skip' }
 
   ActionMailer::Base.deliveries.clear
   Sidekiq::Worker.clear_all
   StripeHelper.start
   Rails.cache.clear
+  DatabaseCleaner.start
 
-  stub_account_keygens!
-  stub_cache!
-  stub_s3!
+  stub_everything!
 
   @crypt = []
 end
 
 After do |scenario|
-  Bullet.perform_out_of_channel_notifications if Bullet.enable? && Bullet.notification?
-  Bullet.end_request if Bullet.enable?
-
-  Faker::UniqueGenerator.clear
-  StripeHelper.stop
-
-  # Tell Cucumber to quit if a scenario fails
   if scenario.failed?
-    Cucumber.wants_to_quit = true
-
-    puts scenario.exception
-
-    if ENV.key?('DEBUG')
-      req_headers = last_request.env.select { |k, v| k.start_with?('HTTP_') }
-                                    .transform_keys { |k| k.sub(/^HTTP_/, '').split('_').map(&:capitalize).join('-') } rescue {}
-
-      puts
-      puts "dump:"
-      puts
-      pp(
-        request: {
-          method: last_request.request_method,
-          url: last_request.url,
-          headers: req_headers,
-          body: (JSON.parse(last_request.body.string) rescue nil)
-        },
-        response: {
-          status: last_response.status,
-          headers: (last_response.headers.to_h rescue {}),
-          body: (JSON.parse(last_response.body) rescue last_response.body)
-        },
-        debug: {
-          env_number: ENV['TEST_ENV_NUMBER'].to_i,
-          error_log: $!&.backtrace || [],
-          query_log: if File.exist?(log_path = Rails.root / 'log' / 'test.log')
-            Elif.open(log_path) do |log|
-              count = ENV.fetch('TEST_DEBUG_QUERY_LOG_LINE_COUNT') { 5 }.to_i
-              lines = []
-
-              # Read the last n SQL lines from the log file (useful when debugging CI)
-              log.each do |line|
-                break if lines.count >= count
-
-                if line =~ /application='Keygen',pid='#{Process.pid}'/
-                  lines << line.squish
-                end
-              end
-
-              lines
-            rescue
-              lines
-            end
-          end,
-        },
-      )
+    # print additional information about the failed scenario to stderr when debug mode is enabled
+    if ENV.true?('DEBUG')
+      warn ScenarioDebugger.call(scenario:, request: last_request, response: last_response)
     end
   end
 
-  @account = nil
-  @token = nil
-end
+  Faker::UniqueGenerator.clear
+  StripeHelper.stop
+  Current.reset
+  DatabaseCleaner.clean
 
-AfterAll { Rails.cache.clear }
+  unfreeze_time
+
+  @account = nil
+  @bearer  = nil
+  @token   = nil
+end

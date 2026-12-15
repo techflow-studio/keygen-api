@@ -11,7 +11,7 @@ describe Release, type: :model do
   it_behaves_like :environmental
   it_behaves_like :accountable
 
-  describe '#environment=' do
+  describe '#environment=', only: :ee do
     context 'on create' do
       it 'should apply default environment matching product' do
         environment = create(:environment, account:)
@@ -337,7 +337,7 @@ describe Release, type: :model do
           2.1.0-rc.1
         ]
 
-        versions.each { create(:release, :published, version: _1, product:, account:) }
+        versions.each { create(:release, :published, version: it, product:, account:) }
       end
 
       it 'should not upgrade' do
@@ -400,7 +400,7 @@ describe Release, type: :model do
           3.0.2
         ]
 
-        versions.each { create(:release, :published, version: _1, product:, account:) }
+        versions.each { create(:release, :published, version: it, product:, account:) }
       end
 
       context 'when upgrading from the stable channel' do
@@ -844,7 +844,7 @@ describe Release, type: :model do
           2.1.0-rc.1
         ]
 
-        versions.each { create(:release, :published, version: _1, product:, account:) }
+        versions.each { create(:release, :published, version: it, product:, account:) }
       end
 
       it 'should not upgrade' do
@@ -887,7 +887,7 @@ describe Release, type: :model do
           3.0.2
         ]
 
-        versions.each { create(:release, :published, version: _1, product:, account:) }
+        versions.each { create(:release, :published, version: it, product:, account:) }
       end
 
       it 'should upgrade' do
@@ -896,6 +896,327 @@ describe Release, type: :model do
 
         expect(upgrade.version).to eq '3.0.2'
       end
+    end
+  end
+
+  describe '#version=' do
+    let(:package) { create(:package, product:, account:) }
+
+    context 'when the version does not exist for the product' do
+      it 'should create a release' do
+        expect { create(:release, version: '1.0.0', product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the version does exist for the product' do
+      before do
+        create(:release, version: '1.0.0', product:, account:)
+      end
+
+      it 'should not create a release' do
+        expect { create(:release, version: '1.0.0', product:, account:) }.to raise_error ActiveRecord::RecordInvalid
+      end
+    end
+
+    context 'when the version does not exist for the product or package' do
+      it 'should create a release' do
+        expect { create(:release, version: '1.0.0', package:, product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the version does exist for the product but not the package' do
+      before do
+        create(:release, version: '1.0.0', product:, account:)
+      end
+
+      it 'should create a release' do
+        expect { create(:release, version: '1.0.0', package:, product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the version does exist for the package but not the product' do
+      before do
+        create(:release, version: '1.0.0', package:, product:, account:)
+      end
+
+      it 'should create a release' do
+        expect { create(:release, version: '1.0.0', product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the version does exist for the package' do
+      before do
+        create(:release, version: '1.0.0', package:, product:, account:)
+      end
+
+      it 'should not create a release' do
+        expect { create(:release, version: '1.0.0', package:, product:, account:) }.to raise_error ActiveRecord::RecordInvalid
+      end
+    end
+
+    context 'when the version does exist for another product' do
+      before do
+        create(:release, version: '1.0.0', product: create(:product, account:), account:)
+      end
+
+      it 'should create a release' do
+        expect { create(:release, version: '1.0.0', product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the version does exist for another package' do
+      before do
+        create(:release, version: '1.0.0', package: create(:package, product:, account:), product:, account:)
+      end
+
+      it 'should create a release' do
+        expect { create(:release, version: '1.0.0', package:, product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the version does exist for another account' do
+      before do
+        create(:release, version: '1.0.0', account: create(:account))
+      end
+
+      it 'should create a release' do
+        expect { create(:release, version: '1.0.0', package:, product:, account:) }.to_not raise_error
+      end
+    end
+  end
+
+  describe '#tag=' do
+    let(:package) { create(:package, product:, account:) }
+
+    context 'when the tag does not exist for the product' do
+      it 'should create a tagged release' do
+        expect { create(:release, tag: 'latest', product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the tag does exist for the product' do
+      before do
+        create(:release, tag: 'latest', product:, account:)
+      end
+
+      it 'should not create a tagged release' do
+        expect { create(:release, tag: 'latest', product:, account:) }.to raise_error ActiveRecord::RecordInvalid
+      end
+    end
+
+    context 'when the tag does not exist for the product or package' do
+      it 'should create a tagged release' do
+        expect { create(:release, tag: 'latest', package:, product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the tag does exist for the product but not the package' do
+      before do
+        create(:release, tag: 'latest', product:, account:)
+      end
+
+      it 'should create a tagged release' do
+        expect { create(:release, tag: 'latest', package:, product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the tag does exist for the package but not the product' do
+      before do
+        create(:release, tag: 'latest', package:, product:, account:)
+      end
+
+      it 'should create a tagged release' do
+        expect { create(:release, tag: 'latest', product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the tag does exist for the package' do
+      before do
+        create(:release, tag: 'latest', package:, product:, account:)
+      end
+
+      it 'should not create a tagged release' do
+        expect { create(:release, tag: 'latest', package:, product:, account:) }.to raise_error ActiveRecord::RecordInvalid
+      end
+    end
+
+    context 'when the tag does exist for another product' do
+      before do
+        create(:release, tag: 'latest', product: create(:product, account:), account:)
+      end
+
+      it 'should create a tagged release' do
+        expect { create(:release, tag: 'latest', product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the tag does exist for another package' do
+      before do
+        create(:release, tag: 'latest', package: create(:package, product:, account:), product:, account:)
+      end
+
+      it 'should create a tagged release' do
+        expect { create(:release, tag: 'latest', package:, product:, account:) }.to_not raise_error
+      end
+    end
+
+    context 'when the tag does exist for another account' do
+      before do
+        create(:release, tag: 'latest', account: create(:account))
+      end
+
+      it 'should create a tagged release' do
+        expect { create(:release, tag: 'latest', package:, product:, account:) }.to_not raise_error
+      end
+    end
+  end
+
+  describe '.order_by_version' do
+    before do
+      versions = %w[
+        1.0.0-beta
+        1.0.0-beta.2
+        1.0.0-beta+exp.sha.6
+        1.0.0-alpha.beta
+        99.99.99
+        1.0.0+20130313144700
+        1.0.0-alpha
+        1.0.11
+        1.0.0-beta.11
+        1.0.0-alpha.1
+        1.0.0
+        69.420.42
+        1.11.0
+        1.0.0+21AF26D3
+        22.0.1-beta.0
+        1.0.0-beta+exp.sha.5114f85
+        1.0.0-rc.1
+        1.0.0-alpha+001
+        101.0.0
+        1.0.2
+        1.1.3
+        11.0.0
+        1.1.21
+        1.2.0
+        1.0.1
+        2.0.0
+        22.0.1
+        22.0.1-beta.1
+      ]
+
+      versions.map { create(:release, :published, version: it, product:, account:) }
+    end
+
+    it 'should sort by semver' do
+      versions = described_class.order_by_version.pluck(:version)
+
+      expect(versions).to eq %w[
+        101.0.0
+        99.99.99
+        69.420.42
+        22.0.1
+        22.0.1-beta.1
+        22.0.1-beta.0
+        11.0.0
+        2.0.0
+        1.11.0
+        1.2.0
+        1.1.21
+        1.1.3
+        1.0.11
+        1.0.2
+        1.0.1
+        1.0.0+21AF26D3
+        1.0.0+20130313144700
+        1.0.0
+        1.0.0-rc.1
+        1.0.0-beta.11
+        1.0.0-beta.2
+        1.0.0-beta+exp.sha.5114f85
+        1.0.0-beta+exp.sha.6
+        1.0.0-beta
+        1.0.0-alpha.beta
+        1.0.0-alpha.1
+        1.0.0-alpha+001
+        1.0.0-alpha
+      ]
+    end
+
+    it 'should sort in desc order' do
+      versions = described_class.order_by_version(:desc).pluck(:version)
+
+      expect(versions).to eq %w[
+        101.0.0
+        99.99.99
+        69.420.42
+        22.0.1
+        22.0.1-beta.1
+        22.0.1-beta.0
+        11.0.0
+        2.0.0
+        1.11.0
+        1.2.0
+        1.1.21
+        1.1.3
+        1.0.11
+        1.0.2
+        1.0.1
+        1.0.0+21AF26D3
+        1.0.0+20130313144700
+        1.0.0
+        1.0.0-rc.1
+        1.0.0-beta.11
+        1.0.0-beta.2
+        1.0.0-beta+exp.sha.5114f85
+        1.0.0-beta+exp.sha.6
+        1.0.0-beta
+        1.0.0-alpha.beta
+        1.0.0-alpha.1
+        1.0.0-alpha+001
+        1.0.0-alpha
+      ]
+    end
+
+    it 'should sort in asc order' do
+      versions = described_class.order_by_version(:asc).pluck(:version)
+
+      expect(versions).to eq %w[
+        1.0.0-alpha
+        1.0.0-alpha+001
+        1.0.0-alpha.1
+        1.0.0-alpha.beta
+        1.0.0-beta
+        1.0.0-beta+exp.sha.6
+        1.0.0-beta+exp.sha.5114f85
+        1.0.0-beta.2
+        1.0.0-beta.11
+        1.0.0-rc.1
+        1.0.0
+        1.0.0+20130313144700
+        1.0.0+21AF26D3
+        1.0.1
+        1.0.2
+        1.0.11
+        1.1.3
+        1.1.21
+        1.2.0
+        1.11.0
+        2.0.0
+        11.0.0
+        22.0.1-beta.0
+        22.0.1-beta.1
+        22.0.1
+        69.420.42
+        99.99.99
+        101.0.0
+      ]
+    end
+
+    it 'should take latest' do
+      release = described_class.order_by_version
+                               .take
+
+      expect(release.version).to eq '101.0.0'
     end
   end
 end

@@ -4,7 +4,7 @@ module Roleable
   extend ActiveSupport::Concern
 
   included do
-    def grant_role!(name)
+    def assign_role(name)
       errors.add :role, :not_allowed, message: 'role already exists' if
         persisted?
 
@@ -15,7 +15,18 @@ module Roleable
       errors.add :role, :not_allowed, message: 'role is missing' unless
         persisted?
 
+      # save a query in case role is unchanged
+      return if
+        name.to_s == role.name.to_s
+
       update!(role_attributes: { name: })
+    end
+
+    def change_role(name)
+      change_role!(name)
+    rescue ActiveRecord::RecordNotSaved,
+           ActiveRecord::RecordInvalid
+      nil
     end
 
     def revoke_role!(name)
@@ -26,6 +37,13 @@ module Roleable
         name.to_s == role.name.to_s
 
       role.destroy!
+    end
+
+    def revoke_role(name)
+      revoke_role!(name)
+    rescue ActiveRecord::RecordNotDestroyed,
+           RoleInvalid
+      nil
     end
 
     def role_changed?
@@ -39,7 +57,7 @@ module Roleable
       return false if
         role.nil?
 
-      names.any? { _1.to_s == role.name.to_s }
+      names.any? { it.to_s == role.name.to_s }
     end
     alias_method :has_roles?, :has_role?
 
@@ -64,24 +82,24 @@ module Roleable
 
   class_methods do
     def has_default_role(name)
-      define_roleable_association_and_delgate
+      define_roleable_association_and_delegate
 
       # Set default role for new objects unless already set
-      after_initialize -> { grant_role!(name) },
+      after_initialize -> { assign_role(name) },
         unless: -> { persisted? || role? }
     end
 
     def has_role(name)
-      define_roleable_association_and_delgate
+      define_roleable_association_and_delegate
 
       # Set role for new objects
-      after_initialize -> { grant_role!(name) },
+      after_initialize -> { assign_role(name) },
         unless: :persisted?
     end
 
     private
 
-    def define_roleable_association_and_delgate
+    def define_roleable_association_and_delegate
       include Permissible
       include Dirtyable
 
@@ -96,6 +114,9 @@ module Roleable
 
       accepts_nested_attributes_for :role, update_only: true
       tracks_nested_attributes_for :role
+
+      validates :role,
+        presence: { message: 'must exist' }
 
       delegate :permissions, :permission_ids, :role_permissions,
         :role_permissions_attributes_assigned?, :role_permissions_attributes,

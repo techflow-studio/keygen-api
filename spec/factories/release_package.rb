@@ -20,6 +20,22 @@ FactoryBot.define do
       engine { build(:engine, :tauri, account:) }
     end
 
+    trait :raw do
+      engine { build(:engine, :raw, account:) }
+    end
+
+    trait :rubygems do
+      engine { build(:engine, :rubygems, account:) }
+    end
+
+    trait :npm do
+      engine { build(:engine, :npm, account:) }
+    end
+
+    trait :oci do
+      engine { build(:engine, :oci, account:) }
+    end
+
     trait :licensed do
       product { build(:product, :licensed, account:, environment:) }
     end

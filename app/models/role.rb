@@ -2,6 +2,9 @@
 
 class Role < ApplicationRecord
   include Keygen::EE::ProtectedMethods[:permissions=, entitlements: %i[permissions]]
+  include Keygen::PortableClass
+  include Denormalizable::Model
+  include Accountable
   include Dirtyable
 
   USER_ROLES        = %w[user admin developer read_only sales_agent support_agent].freeze
@@ -24,12 +27,31 @@ class Role < ApplicationRecord
   belongs_to :resource,
     polymorphic: true,
     inverse_of: :role
+
   has_many :role_permissions,
     dependent: :delete_all,
     inverse_of: :role,
     autosave: true
 
-  accepts_nested_attributes_for :role_permissions, reject_if: :reject_associated_records_for_role_permissions
+  has_many :permissions, through: :role_permissions do
+    def actions = loaded? ? collect(&:action) : super
+  end
+
+  # NB(ezekg) we're using account over account_id here because it may not be persisted
+  has_account default: -> { resource&.account }
+
+  # NB(ezekg) an explicit :inverse_of is required because Environment#tokens is
+  #           scoped to the environment, not to the environment as a bearer
+  denormalizes :name,
+    to: :tokens, through: :resource, inverse_of: :bearer, as: :bearer_role
+
+  # FIXME(ezekg) replace with accountable concern i.e. an association
+  delegate :default_permissions, :default_permission_ids,
+    :allowed_permissions, :allowed_permission_ids,
+    allow_nil: true,
+    to: :resource
+
+  accepts_nested_attributes_for :role_permissions
   tracks_nested_attributes_for :role_permissions
 
   # Set default permissions unless already set
@@ -70,12 +92,6 @@ class Role < ApplicationRecord
       message: 'unsupported permissions',
     }
 
-  delegate :account, :account_id,
-    :default_permissions, :default_permission_ids,
-    :allowed_permissions, :allowed_permission_ids,
-    allow_nil: true,
-    to: :resource
-
   ##
   # permissions= sets the role's permissions. It does not save automatically.
   #
@@ -90,32 +106,32 @@ class Role < ApplicationRecord
     assign_attributes(
       role_permissions_attributes: ids.flatten
                                       .compact
-                                      .map {{ permission_id: _1 }},
+                                      .map {{ permission_id: it }},
     )
   end
 
   ##
-  # permissions returns an array of the role's permissions, including pending
-  # any changes to the role's permissions.
+  # permissions overrides association reader to include pending permission changes
   def permissions
     return pending_permissions if
-      role_permissions_attributes_assigned?
+      role_permissions_attributes_assigned? || new_record?
 
-    Permission.joins(:role_permissions)
-              .where(
-                role_permissions: { role_id: id },
-              )
+    super
   end
 
   ##
   # pending_permissions permissions returns the role's pending permissions,
   # via the :role_permissions nested attributes.
   def pending_permissions
-    return Permission.none unless
-      role_permissions_attributes_assigned?
+    unless role_permissions_attributes_assigned?
+      return Permission.where(id: default_permission_ids) if
+        new_record?
+
+      return Permission.none
+    end
 
     Permission.where(
-      id: role_permissions_attributes.collect { _1[:permission_id] },
+      id: role_permissions_attributes.collect { it[:permission_id] },
     )
   end
 
@@ -123,10 +139,16 @@ class Role < ApplicationRecord
   # permission_ids returns an array of the role's permission IDs,
   # including pending changes.
   def permission_ids
-    if role_permissions_attributes_assigned?
-      role_permissions_attributes.collect { _1[:permission_id] }
-    else
+    case
+    when role_permissions_attributes_assigned?
+      role_permissions_attributes.collect { it[:permission_id] }
+    when role_permissions.loaded?
       role_permissions.collect(&:permission_id)
+    else
+      # NB(ezekg) avoid loading the association just to read ids, since a
+      #           loaded through-association will result in n+1 queries on
+      #           subsequent permission reads
+      role_permissions.pluck(:permission_id)
     end
   end
 
@@ -148,20 +170,16 @@ class Role < ApplicationRecord
   def name=(...)
     super(...)
 
-    # Reset permissions on role change, and for Ent accounts, using the
-    # intersection of our current role's permissions and the new role's
-    # default permisisons. This helps prevent prevents accidental
-    # privilege escalation, e.g. for user => admin => user.
+    # Reset permissions on role change by using the intersection of our
+    # current role's permissions and the new role's default permisisons.
+    # This helps prevent prevents accidental privilege escalation, e.g.
+    # for user => admin => user.
     #
     # Only run when role is persisted, i.e. on updates.
     return unless
       persisted?
 
-    if account.ent?
-      self.permissions = permission_ids & (default_permission_ids << Permission.wildcard_id)
-    else
-      self.reset_permissions
-    end
+    self.permissions = permission_ids & (default_permission_ids << Permission.wildcard_id)
   end
 
   ##
@@ -220,19 +238,7 @@ class Role < ApplicationRecord
 
   def set_default_permissions
     assign_attributes(
-      role_permissions_attributes: default_permission_ids.map {{ permission_id: _1 }},
-    )
-  end
-
-  ##
-  # reject_associated_records_for_role_permissions rejects duplicate role permissions.
-  def reject_associated_records_for_role_permissions(attrs)
-    return if
-      new_record?
-
-    role_permissions.exists?(
-      # Make sure we only select real columns, not e.g. _destroy.
-      attrs.slice(attributes.keys),
+      role_permissions_attributes: default_permission_ids.map {{ permission_id: it }},
     )
   end
 
@@ -249,15 +255,17 @@ class Role < ApplicationRecord
       if role_permissions_attributes.any?
         # FIXME(ezekg) Can't use role_permissions.upsert_all at this point, because for
         #              some reason role_id ends up being nil. Instead, we'll use the
-        #              class method and then call reload.
+        #              class method and then reset the stale associations.
         RolePermission.upsert_all(
-          role_permissions_attributes.map { _1.merge(role_id: id) },
+          role_permissions_attributes.map { it.merge(role_id: id) },
           record_timestamps: true,
           on_duplicate: :skip,
         )
       end
 
-      reload
+      # reset stale associations after the bulk upsert
+      role_permissions.reset
+      permissions.reset
     end
   end
 end

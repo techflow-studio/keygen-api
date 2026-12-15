@@ -43,9 +43,10 @@ describe BroadcastEventService do
                              .to_json
   end
 
-  before do
-    Sidekiq::Testing.inline!
+  before { Sidekiq::Testing.inline! }
+  after  { Sidekiq::Testing.fake! }
 
+  before do
     # FIXME(ezekg) Instantiate models so Active Record lazy loads the model's
     #              attributes otherwise the mocks below will fail
     WebhookEvent.new
@@ -61,10 +62,6 @@ describe BroadcastEventService do
     allow(WebhookWorker::Request).to receive(:post) {
       OpenStruct.new(code: 204, body: nil)
     }
-  end
-
-  after do
-    Sidekiq::Worker.clear_all
   end
 
   it 'should create a new webhook event' do
@@ -155,6 +152,67 @@ describe BroadcastEventService do
     )
   end
 
+  it 'should pin event delivery to the validated address' do
+    create_webhook_event!(account, resource)
+
+    expect(WebhookWorker::Request).to have_received(:post).with(
+      endpoint.url,
+      hash_including(ipaddr: '1.1.1.1'),
+    )
+  end
+
+  it 'should not deliver the event when DNS is rebound to an invalid address' do
+    endpoint # create the endpoint before rebinding
+
+    # simulate the endpoint passing revalidation and then DNS being rebound
+    allow_any_instance_of(WebhookEndpoint).to receive(:invalid?).and_return false
+    allow(HostResolver::DNS_RESOLVER).to receive(:getaddresses) { %w[127.0.0.1] }
+
+    expect { create_webhook_event!(account, resource) }.to raise_error WebhookWorker::FailedRequestError
+    event = WebhookEvent.last
+
+    expect(WebhookWorker::Request).to_not have_received(:post)
+    expect(event).to_not be_nil
+    expect(event.last_response_body).to eq 'RESOLV_ERROR'
+  end
+
+  it 'should not deliver the event when DNS is rebound to a mix of valid and invalid addresses' do
+    endpoint # create the endpoint before rebinding
+
+    allow_any_instance_of(WebhookEndpoint).to receive(:invalid?).and_return false
+    allow(HostResolver::DNS_RESOLVER).to receive(:getaddresses) { %w[1.1.1.1 10.0.0.1] }
+
+    expect { create_webhook_event!(account, resource) }.to raise_error WebhookWorker::FailedRequestError
+    expect(WebhookWorker::Request).to_not have_received(:post)
+  end
+
+  it 'should pin event delivery to one of the validated addresses' do
+    endpoint # create the endpoint before changing DNS
+
+    allow(HostResolver::DNS_RESOLVER).to receive(:getaddresses) { %w[1.1.1.1 1.0.0.1] }
+
+    create_webhook_event!(account, resource)
+
+    expect(WebhookWorker::Request).to have_received(:post).once.with(
+      endpoint.url,
+      hash_including(ipaddr: satisfy { it.in?(%w[1.1.1.1 1.0.0.1]) }),
+    )
+  end
+
+  it 'should connect to the pinned address instead of resolving the host' do
+    adapter = WebhookWorker::Request.default_options[:connection_adapter]
+    http    = adapter.call(URI.parse('https://webhooks.example'), ipaddr: '1.1.1.1')
+
+    expect(http.address).to eq 'webhooks.example'
+    expect(http.ipaddr).to eq '1.1.1.1'
+  end
+
+  it 'should not connect without a pinned address' do
+    adapter = WebhookWorker::Request.default_options[:connection_adapter]
+
+    expect { adapter.call(URI.parse('https://webhooks.example'), {}) }.to raise_error KeyError
+  end
+
   it 'should succeed when event delivery is ok' do
     allow(WebhookWorker::Request).to receive(:post) {
       OpenStruct.new(code: 204, body: nil)
@@ -235,6 +293,36 @@ describe BroadcastEventService do
     }
 
     expect { create_webhook_event!(account, resource) }.to raise_error Exception
+  end
+
+  it 'should disable endpoint when status is 410 Gone' do
+    allow(WebhookWorker::Request).to receive(:post) {
+      OpenStruct.new(code: 410, body: '410 Gone')
+    }
+
+    event = nil
+    expect { event = create_webhook_event!(account, resource) }.to_not raise_error
+    expect(event).to_not be_nil
+    expect(event.last_response_body).to eq '410 Gone'
+    expect(event.last_response_code).to eq 410
+
+    expect { endpoint.reload }.to_not raise_error
+    expect(endpoint.subscriptions).to be_empty
+  end
+
+  it 'should disable endpoint when status is 530 Frozen' do
+    allow(WebhookWorker::Request).to receive(:post) {
+      OpenStruct.new(code: 530, body: '530 Frozen')
+    }
+
+    event = nil
+    expect { event = create_webhook_event!(account, resource) }.to_not raise_error
+    expect(event).to_not be_nil
+    expect(event.last_response_body).to eq '530 Frozen'
+    expect(event.last_response_code).to eq 530
+
+    expect { endpoint.reload }.to_not raise_error
+    expect(endpoint.subscriptions).to be_empty
   end
 
   context 'when endpoint has an environment' do
@@ -482,6 +570,50 @@ describe BroadcastEventService do
     end
   end
 
+  context 'when signature algorithm is ecdsa-p256' do
+    let(:endpoint) { create(:webhook_endpoint, url: "https://keygen.example/hooks?token=#{SecureRandom.hex}", signature_algorithm: 'ecdsa-p256', account: account) }
+
+    it 'should have a valid legacy signature header' do
+      allow(WebhookWorker::Request).to receive(:post) { |url, options|
+        headers = options.fetch(:headers)
+        body = options.fetch(:body)
+
+        ok = SignatureHelper.verify_legacy(account: account, signature: headers['X-Signature'], body: body)
+        expect(ok).to eq true
+
+        OpenStruct.new(code: 200, body: '')
+      }
+
+      create_webhook_event!(account, resource)
+    end
+
+    it 'should have a valid signature header' do
+      allow(WebhookWorker::Request).to receive(:post) { |url, options|
+        headers = options.fetch(:headers)
+        body    = options.fetch(:body)
+        uri     = URI.parse(endpoint.url)
+
+        ok = SignatureHelper.verify(
+          account: account,
+          method: 'POST',
+          host: uri.host,
+          uri: "#{uri.path}?#{uri.query}",
+          body: body,
+          signature_algorithm: 'ecdsa-p256',
+          signature_header: headers['Keygen-Signature'],
+          digest_header: headers['Digest'],
+          date_header: headers['Date'],
+        )
+
+        expect(ok).to eq true
+
+        OpenStruct.new(code: 200, body: '')
+      }
+
+      create_webhook_event!(account, resource)
+    end
+  end
+
   context 'when endpoint version is greater than account version' do
     let(:account)  { create(:account, api_version: '1.0') }
     let(:endpoint) { create(:webhook_endpoint, api_version: CURRENT_API_VERSION, account:) }
@@ -557,6 +689,33 @@ describe BroadcastEventService do
 
       expect(event.api_version).to eq '1.0'
       expect(event.payload).to eq expected
+    end
+  end
+
+  context 'when endpoint is scoped to a product' do
+    let(:product)  { create(:product, account:)}
+    let(:endpoint) { create(:webhook_endpoint, product:, account:) }
+
+    it 'should emit events relevant to the product' do
+      policy  = create(:policy, product:, account:)
+      license = create(:license, policy:, account:)
+
+      event = create_webhook_event!(account, license,
+        event: 'license.created',
+      )
+
+      expect(event).to_not be nil
+      expect(event.product).to eq product
+    end
+
+    it 'should not emit events irrelevant to the product' do
+      license = create(:license, account:)
+
+      event = create_webhook_event!(account, license,
+        event: 'license.created',
+      )
+
+      expect(event).to be nil
     end
   end
 end

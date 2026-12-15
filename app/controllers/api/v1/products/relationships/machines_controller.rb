@@ -14,7 +14,7 @@ module Api::V1::Products::Relationships
     authorize :product
 
     def index
-      machines = apply_pagination(authorized_scope(apply_scopes(product.machines)).preload(:product, :policy, :owner, license: %i[owner]))
+      machines = apply_pagination(authorized_scope(apply_scopes(product.machines)).preload(:product, :policy, :owner, license: %i[policy owner]))
       authorize! machines,
         with: Products::MachinePolicy
 
@@ -36,9 +36,11 @@ module Api::V1::Products::Relationships
     def set_product
       scoped_products = authorized_scope(current_account.products)
 
-      @product = scoped_products.find(params[:product_id])
-
-      Current.resource = product
+      @product = Current.resource = FindByAliasService.call(
+        scoped_products,
+        id: params[:product_id],
+        aliases: :code,
+      )
     end
   end
 end

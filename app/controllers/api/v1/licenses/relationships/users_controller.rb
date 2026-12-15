@@ -10,7 +10,7 @@ module Api::V1::Licenses::Relationships
     authorize :license
 
     def index
-      users = apply_pagination(authorized_scope(apply_scopes(license.users)).preload(:role))
+      users = apply_pagination(authorized_scope(apply_scopes(license.users)).preload(:any_active_licenses, role: :permissions))
       authorize! users,
         with: Licenses::UserPolicy
 
@@ -43,7 +43,7 @@ module Api::V1::Licenses::Relationships
 
       attached = license.transaction do
         license.license_users.create!(
-          user_ids.map {{ user_id: _1 }},
+          user_ids.map {{ user_id: it }},
         )
       end
 

@@ -179,23 +179,6 @@ module Keygen
             }]
           }.to_json]
         ]
-      rescue RequestMigrations::UnsupportedVersionError
-        [
-          400,
-          {
-            "Content-Type" => "application/vnd.api+json; charset=utf-8",
-          },
-          [{
-            errors: [{
-              title: "Bad request",
-              detail: 'unsupported API version requested',
-              code: 'INVALID_API_VERSION',
-              links: {
-                about: 'https://keygen.sh/docs/api/versioning/',
-              },
-            }]
-          }.to_json]
-        ]
       end
     end
 
@@ -212,8 +195,9 @@ module Keygen
           method       = request.method
           path         = request.path
 
+          # special snowflake cases
           case { method:, path: }
-          in method: 'PUT', path: %r(/artifact$)
+          in method: 'PUT', path: %r(/artifact$) if user_agent.present?
             # electron-builder < v24.6.3 sets a JSON content-type, but it actually sends
             # binary data. This ends up exploding on our end because Rails attempts to
             # parse the request as JSON, and rightfully so, but it's actually an app
@@ -234,14 +218,11 @@ module Keygen
             # off the bat. In theory, this would slightly improve onboarding DX.
             #
             # FIXME(ezekg) This was a terrible idea and I'd like to deprecate it.
-            if content_type.blank? ||
-               mime_type == Mime::Type.lookup_by_extension(:url_encoded_form) ||
-               mime_type == Mime::Type.lookup_by_extension(:multipart_form) ||
-               mime_type == Mime::Type.lookup_by_extension(:text)
+            if content_type.blank? || (mime_type in Mime::Type[:url_encoded_form | :multipart_form | :text])
               env['CONTENT_TYPE'] = 'application/json'
             end
           else
-            # Leave as-is
+            # leave as-is
           end
         rescue Mime::Type::InvalidMimeType
           # will be handled later
@@ -273,6 +254,32 @@ module Keygen
         env.delete('HTTP_X_FORWARDED_HOST')
 
         @app.call(env)
+      end
+    end
+
+    class RewriteAcceptAll
+      def initialize(app) = @app = app
+      def call(env)
+        # please lord give me strength (some real clients send * even though it's invalid)
+        env['HTTP_ACCEPT'] = '*/*' if env['HTTP_ACCEPT'] == '*'
+
+        @app.call(env)
+      end
+    end
+
+    # NOTE(ezekg) see: https://github.com/rack/rack/issues/2130
+    class PartitionedCookies
+      def initialize(app) = @app = app
+      def call(env)
+        status, headers, body = @app.call(env)
+
+        # add support for partitioned cookies
+        cookie = headers['Set-Cookie']
+        if cookie in /samesite=None/i
+          cookie.gsub!(/samesite=None/i, 'samesite=None; partitioned')
+        end
+
+        [status, headers, body]
       end
     end
   end

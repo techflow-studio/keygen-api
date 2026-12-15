@@ -9,7 +9,7 @@ module Api::V1::Environments::Relationships
     before_action :set_environment
 
     def index
-      tokens = apply_pagination(authorized_scope(apply_scopes(environment.tokens.owned)).preload(:account, bearer: %i[role]))
+      tokens = apply_pagination(authorized_scope(apply_scopes(environment.tokens.owned)).preload(:account, :permissions, bearer: { role: :permissions }))
       authorize! tokens,
         with: Environments::TokenPolicy
 
@@ -29,7 +29,7 @@ module Api::V1::Environments::Relationships
 
       param :data, type: :hash, optional: true do
         param :type, type: :string, inclusion: { in: %w[token tokens] }
-        param :attributes, type: :hash do
+        param :attributes, type: :hash, optional: true do
           param :expiry, type: :time, allow_nil: true, optional: true, coerce: true
           param :name, type: :string, allow_nil: true, optional: true
 
@@ -37,7 +37,7 @@ module Api::V1::Environments::Relationships
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? && current_bearer&.has_role?(:admin, :environment) } do
+            param :permissions, type: :array, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :environment) } do
               items type: :string
             end
           end
@@ -58,14 +58,7 @@ module Api::V1::Environments::Relationships
       end
     }
     def create
-      kwargs = token_params.slice(
-        :environment_id,
-        :permissions,
-        :expiry,
-        :name,
-      )
-
-      token = current_account.tokens.new(bearer: environment, environment:, **kwargs)
+      token = current_account.tokens.new(bearer: environment, environment:, **token_params)
       authorize! token,
         with: Environments::TokenPolicy
 
@@ -89,7 +82,7 @@ module Api::V1::Environments::Relationships
     def set_environment
       scoped_environments = authorized_scope(current_account.environments)
 
-      @environment = scoped_environments.find(params[:environment_id])
+      @environment = FindByAliasService.call(scoped_environments, id: params[:environment_id], aliases: :code)
 
       Current.resource = environment
     end

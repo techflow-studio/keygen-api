@@ -50,7 +50,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 2 "users"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous creates a user with role
@@ -90,7 +90,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous creates a user with blank names
@@ -116,7 +116,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 2 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous creates a user with null names
@@ -142,7 +142,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 2 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -182,7 +182,7 @@ Feature: Create user
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -222,7 +222,7 @@ Feature: Create user
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -266,7 +266,7 @@ Feature: Create user
       """
     And the current account should have 1 "user"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -309,7 +309,7 @@ Feature: Create user
       """
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -351,7 +351,7 @@ Feature: Create user
       """
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -400,7 +400,7 @@ Feature: Create user
       """
     And the current account should have 1 "user"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -443,7 +443,7 @@ Feature: Create user
       """
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -485,7 +485,7 @@ Feature: Create user
       """
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -523,7 +523,7 @@ Feature: Create user
       """
     And the current account should have 1 "user"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -561,7 +561,7 @@ Feature: Create user
       """
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -599,7 +599,7 @@ Feature: Create user
       """
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -640,7 +640,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -681,7 +681,7 @@ Feature: Create user
     And the response should contain a valid signature header for "ent1"
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -722,7 +722,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -763,7 +763,7 @@ Feature: Create user
     And the response should contain a valid signature header for "ent1"
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous creates a grouped user for an account
@@ -805,7 +805,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a grouped user for an account
@@ -845,7 +845,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "user"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped user for an account
@@ -888,7 +888,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped user for an account (null group)
@@ -931,7 +931,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "user"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped user for an account (invalid group)
@@ -970,7 +970,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped user for an account (limit exceeded)
@@ -1019,7 +1019,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous creates a user with a short password
@@ -1069,7 +1069,7 @@ Feature: Create user
       { "email": "invite@keygen.example" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous creates a user with no name
@@ -1101,7 +1101,7 @@ Feature: Create user
     And the response should contain a valid signature header for "test1"
     And the current account should have 2 "users"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a user for a protected account
@@ -1129,7 +1129,7 @@ Feature: Create user
     Then the response status should be "403"
     And the response body should be an array of 1 error
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create an incomplete user for an account
@@ -1193,7 +1193,7 @@ Feature: Create user
       """
       {
         "title": "Unprocessable resource",
-        "detail": "must be a valid email",
+        "detail": "is invalid",
         "code": "EMAIL_INVALID",
         "source": {
           "pointer": "/data/attributes/email"
@@ -1233,7 +1233,7 @@ Feature: Create user
     Then the response status should be "201"
     And the response body should be a "user" with the role "user"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Developer creates a user for their protected account
@@ -1284,7 +1284,7 @@ Feature: Create user
         }
       }
       """
-    Then the response status should be "403"
+    Then the response status should be "201"
 
   Scenario: Support creates a user for their account
     Given the current account is "test1"
@@ -1336,15 +1336,14 @@ Feature: Create user
       """
     Then the response status should be "403"
 
-  Scenario: Admin creates an admin for their account (default permissions)
+  Scenario: Admin creates an admin for their account (for default permissions, with default permissions)
     Given the current account is "test1"
-    And the current account has 3 "webhook-endpoints"
-    And all "webhook-endpoints" have the following attributes:
+    And the current account has 3 "webhook-endpoints" with the following attributes:
       """
       { "subscriptions": ["user.created"] }
       """
     And the current account has 2 "admins"
-    And I am an admin of account "test1"
+    And I am the last admin of account "test1"
     And I use an authentication token
     When I send a POST request to "/accounts/test1/users" with the following:
       """
@@ -1362,22 +1361,93 @@ Feature: Create user
     Then the response status should be "201"
     And the response body should be a "user" with the role "admin"
     And sidekiq should have 3 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
-  Scenario: Admin creates an admin for their account (has permissions)
+  @ee
+  Scenario: Admin creates an admin for their account (for wildcard permissions, with default permissions)
     Given the current account is "test1"
-    And the current account has 3 "webhook-endpoints"
-    And all "webhook-endpoints" have the following attributes:
+    And the current account has 3 "webhook-endpoints" with the following attributes:
       """
       { "subscriptions": ["user.created"] }
       """
     And the current account has 2 "admins"
-    And the first "admin" has the following permissions:
+    And I am the last admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/users" with the following:
       """
-      ["admin.create", "user.create"]
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "email": "ironman@keygen.sh",
+            "password": "secret123",
+            "permissions": ["*"],
+            "role": "admin"
+          }
+        }
+      }
       """
-    And I am an admin of account "test1"
+    Then the response status should be "201"
+    And the response body should be a "user" with the role "admin"
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: Admin creates an admin for their account (for limited permissions, with default permissions)
+    Given the current account is "test1"
+    And the current account has 3 "webhook-endpoints" with the following:
+      """
+      { "subscriptions": ["user.created"] }
+      """
+    And the current account has 2 "admins"
+    And I am the last admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/users" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "email": "ironman@keygen.sh",
+            "password": "secret123",
+            "permissions": [
+              "admin.read",
+              "user.read",
+              "license.read",
+              "license.validate"
+            ],
+            "role": "admin"
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "user" with the following attributes:
+      """
+      {
+        "permissions": ["admin.read", "license.read", "license.validate", "user.read"],
+        "role": "admin"
+      }
+      """
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: Admin creates an admin for their account (for default permissions, with limited permissions)
+    Given the current account is "test1"
+    And the current account has 3 "webhook-endpoints" with the following attributes:
+      """
+      { "subscriptions": ["user.created"] }
+      """
+    And the current account has 2 "admins"
+    And the last "admin" has the following permissions:
+      """
+      ["admin.create", "admin.read", "user.create", "user.read"]
+      """
+    And I am the last admin of account "test1"
     And I use an authentication token
     When I send a POST request to "/accounts/test1/users" with the following:
       """
@@ -1392,16 +1462,54 @@ Feature: Create user
         }
       }
       """
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: Admin creates an admin for their account (for limited permissions, with limited permissions)
+    Given the current account is "test1"
+    And the current account has 3 "webhook-endpoints" with the following attributes:
+      """
+      { "subscriptions": ["user.created"] }
+      """
+    And the current account has 2 "admins"
+    And the last "admin" has the following permissions:
+      """
+      ["admin.create", "admin.read", "user.create", "user.read"]
+      """
+    And I am the last admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/users" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "email": "ironman@keygen.sh",
+            "password": "secret123",
+            "permissions": ["user.create", "user.read"],
+            "role": "admin"
+          }
+        }
+      }
+      """
     Then the response status should be "201"
-    And the response body should be a "user" with the role "admin"
+    And the response body should be a "user" with the following attributes:
+      """
+      {
+        "permissions": ["user.create", "user.read"],
+        "role": "admin"
+      }
+      """
     And sidekiq should have 3 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates an admin for their account (no permissions)
     Given the current account is "test1"
-    And the current account has 3 "webhook-endpoints"
-    And all "webhook-endpoints" have the following attributes:
+    And the current account has 3 "webhook-endpoints" with the following attributes:
       """
       { "subscriptions": ["user.created"] }
       """
@@ -1464,7 +1572,7 @@ Feature: Create user
     Then the response status should be "201"
     And the response body should be a "user" with the role "developer"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a sales agent for their account
@@ -1496,7 +1604,7 @@ Feature: Create user
     Then the response status should be "201"
     And the response body should be a "user" with the role "sales-agent"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a support agent for their account
@@ -1528,7 +1636,7 @@ Feature: Create user
     Then the response status should be "201"
     And the response body should be a "user" with the role "support-agent"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a read-only for their account
@@ -1558,7 +1666,7 @@ Feature: Create user
     Then the response status should be "201"
     And the response body should be a "user" with the role "read-only"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Developer attempts to create an admin for their account
@@ -1576,6 +1684,32 @@ Feature: Create user
             "lastName": "Robot",
             "email": "ecorp@keygen.sh",
             "password": "password",
+            "role": "admin"
+          }
+        }
+      }
+      """
+    Then the response status should be "400"
+
+  Scenario: Sales attempts to create an admin for their unprotected account
+    Given the current account is "test1"
+    And the account "test1" has the following attributes:
+      """
+      { "protected": false }
+      """
+    And the current account has 1 "sales-agent"
+    And I am a sales agent of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/users" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "firstName": "Tony",
+            "lastName": "Stark",
+            "email": "ironman@keygen.sh",
+            "password": "((jarvis))",
             "role": "admin"
           }
         }
@@ -1605,7 +1739,7 @@ Feature: Create user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -1709,18 +1843,17 @@ Feature: Create user
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 errors
-    And the first error should have the following properties:
+    Then the response status should be "201"
+    And the response body should be a "user" with the following attributes:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
-        }
+        "permissions": ["policy.create", "product.create"]
       }
       """
+    And the current account should have 2 "admins"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
 
   @ee
   Scenario: Admin attempts to create another admin with custom permissions (ent tier, EE)
@@ -1756,7 +1889,7 @@ Feature: Create user
       """
     And the current account should have 2 "admins"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1787,7 +1920,7 @@ Feature: Create user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1815,7 +1948,7 @@ Feature: Create user
     Then the response status should be "201"
     And the response body should be a "user" with the role "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates an admin for their account
@@ -1841,7 +1974,7 @@ Feature: Create user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a user for a protected account
@@ -1876,7 +2009,7 @@ Feature: Create user
       """
     Then the response status should be "201"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -1980,18 +2113,20 @@ Feature: Create user
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 errors
-    And the first error should have the following properties:
+    Then the response status should be "201"
+    And the current account should have 1 "user"
+    And the response body should be a "user" with the following attributes:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
-        }
+        "permissions": [
+          "license.read",
+          "license.validate"
+        ]
       }
       """
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
 
   @ee
   Scenario: Product creates a user with custom permissions (ent tier, EE)
@@ -2030,7 +2165,137 @@ Feature: Create user
       }
       """
     And sidekiq should have 3 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: Product creates a user with default permissions (without override)
+    Given the current account is "test1"
+    And the current account has 3 "webhook-endpoints"
+    And the current account has 1 "product"
+    And I am a product of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/users" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "email": "mark.s@lumon.example"
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "user"
+    And the response body should be a "user" with the following attributes:
+      """
+      {
+        "permissions": [
+          "arch.read",
+          "artifact.read",
+          "channel.read",
+          "component.create",
+          "component.delete",
+          "component.read",
+          "component.update",
+          "constraint.read",
+          "engine.read",
+          "entitlement.read",
+          "group.licenses.read",
+          "group.machines.read",
+          "group.owners.read",
+          "group.read",
+          "group.users.read",
+          "license.check-in",
+          "license.check-out",
+          "license.create",
+          "license.delete",
+          "license.policy.update",
+          "license.read",
+          "license.renew",
+          "license.revoke",
+          "license.usage.increment",
+          "license.validate",
+          "machine.check-out",
+          "machine.create",
+          "machine.delete",
+          "machine.heartbeat.ping",
+          "machine.proofs.generate",
+          "machine.read",
+          "machine.update",
+          "package.read",
+          "platform.read",
+          "process.create",
+          "process.delete",
+          "process.heartbeat.ping",
+          "process.read",
+          "process.update",
+          "release.download",
+          "release.read",
+          "release.upgrade",
+          "token.generate",
+          "token.read",
+          "token.regenerate",
+          "token.revoke",
+          "user.password.reset",
+          "user.password.update",
+          "user.read",
+          "user.second-factors.create",
+          "user.second-factors.delete",
+          "user.second-factors.read",
+          "user.second-factors.update",
+          "user.update"
+        ]
+      }
+      """
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: Product creates a user with default permissions (with override)
+    Given the current account is "ent1"
+    And the current account has 3 "webhook-endpoints"
+    And the current account has 1 "product"
+    And the current account has 1 "setting" with the following:
+      """
+      {
+        "key": "default_user_permissions",
+        "value":  [
+          "license.read",
+          "license.validate",
+          "user.read"
+        ]
+      }
+      """
+    And I am a product of account "ent1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/ent1/users" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "email": "mark.s@lumon.example"
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "user"
+    And the response body should be a "user" with the following attributes:
+      """
+      {
+        "permissions": [
+          "license.read",
+          "license.validate",
+          "user.read"
+        ]
+      }
+      """
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -2057,18 +2322,25 @@ Feature: Create user
         }
       }
       """
-    Then the response status should be "400"
+    Then the response status should be "422"
     And the response body should be an array of 1 errors
     And the first error should have the following properties:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
+        "title": "Unprocessable resource",
+        "detail": "unsupported permissions",
+        "code": "PERMISSIONS_NOT_ALLOWED",
         "source": {
           "pointer": "/data/attributes/permissions"
+        },
+        "links": {
+          "about": "https://keygen.sh/docs/api/users/#users-object-attrs-permissions"
         }
       }
       """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
 
   @ee
   Scenario: Product creates a user with unsupported permissions (ent tier)
@@ -2111,7 +2383,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -2138,18 +2410,25 @@ Feature: Create user
         }
       }
       """
-    Then the response status should be "400"
+    Then the response status should be "422"
     And the response body should be an array of 1 errors
     And the first error should have the following properties:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
+        "title": "Unprocessable resource",
+        "detail": "unsupported permissions",
+        "code": "PERMISSIONS_NOT_ALLOWED",
         "source": {
           "pointer": "/data/attributes/permissions"
+        },
+        "links": {
+          "about": "https://keygen.sh/docs/api/users/#users-object-attrs-permissions"
         }
       }
       """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
 
   @ee
   Scenario: Product creates a user with invalid permissions (ent tier)
@@ -2192,7 +2471,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -2217,18 +2496,15 @@ Feature: Create user
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 errors
-    And the first error should have the following properties:
+    Then the response status should be "201"
+    And the current account should have 1 "user"
+    And the response body should be a "user" with the following attributes:
       """
-      {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
-        }
-      }
+      { "permissions": [] }
       """
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
 
   @ee
   Scenario: Product creates a user with no permissions (ent tier)
@@ -2256,12 +2532,10 @@ Feature: Create user
     And the current account should have 1 "user"
     And the response body should be a "user" with the following attributes:
       """
-      {
-        "permissions": []
-      }
+      { "permissions": [] }
       """
     And sidekiq should have 3 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to create an admin for their account
@@ -2287,7 +2561,7 @@ Feature: Create user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to create a user for a protected account
@@ -2316,7 +2590,7 @@ Feature: Create user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create an admin for an account
@@ -2350,7 +2624,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a user with a developer role for an account
@@ -2384,7 +2658,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a user with a sales agent role for an account
@@ -2418,7 +2692,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a user with a support agent role for an account
@@ -2452,7 +2726,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a user with a read-only role for an account
@@ -2486,7 +2760,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a user with a license role for an account
@@ -2520,7 +2794,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a user with a product role for an account
@@ -2554,7 +2828,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a user with an admin role for an account (meme casing)
@@ -2588,7 +2862,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a user with an admin role for an account (caps casing)
@@ -2622,8 +2896,114 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: Anonymous creates a user with default permissions (with override)
+    Given the current account is "ent1"
+    And the current account has 3 "webhook-endpoints"
+    And the current account has 1 "product"
+    And the current account has 1 "setting" with the following:
+      """
+      {
+        "key": "default_user_permissions",
+        "value":  [
+          "license.read",
+          "license.validate",
+          "machine.create",
+          "machine.read",
+          "user.password.reset",
+          "user.password.update",
+          "user.read",
+          "user.update"
+        ]
+      }
+      """
+    When I send a POST request to "/accounts/ent1/users" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "email": "mark.s@lumon.example"
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "user"
+    And the response body should be a "user" with the following attributes:
+      """
+      {
+        "permissions": [
+          "license.read",
+          "license.validate",
+          "machine.create",
+          "machine.read",
+          "user.password.reset",
+          "user.password.update",
+          "user.read",
+          "user.update"
+        ]
+      }
+      """
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
+
+  @ee
+  Scenario: Anonymous creates a user with custom permissions (with override)
+    Given the current account is "ent1"
+    And the current account has 3 "webhook-endpoints"
+    And the current account has 1 "product"
+    And the current account has 1 "setting" with the following:
+      """
+      {
+        "key": "default_user_permissions",
+        "value":  [
+          "license.read",
+          "license.validate",
+          "machine.create",
+          "machine.read",
+          "user.password.reset",
+          "user.password.update",
+          "user.read",
+          "user.update"
+        ]
+      }
+      """
+    When I send a POST request to "/accounts/ent1/users" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "email": "mark.s@lumon.example",
+            "permissions": [
+              "license.read",
+              "license.validate",
+              "user.read"
+            ]
+          }
+        }
+      }
+      """
+    Then the response status should be "400"
+    And the response body should be an array of 1 error
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Bad request",
+        "detail": "unpermitted parameter",
+        "source": {
+          "pointer": "/data/attributes/permissions"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
 
   Scenario: Anonymous attempts to send a request containing an invalid byte sequence (bad UTF-8 encoding)
     Given the current account is "test1"
@@ -2654,7 +3034,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   # Ref: https://github.com/BishopFox/json-interop-vuln-labs/#attack-techniques
@@ -2685,7 +3065,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Anonymous attempts to send a request containing a unicode injection (2)
@@ -2717,7 +3097,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to send a request containing a stray backslash injection
@@ -2749,7 +3129,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to send a request containing a stray quotes injection
@@ -2779,7 +3159,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Anonymous attempts to send a request containing a missing quotes injection
@@ -2809,7 +3189,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Anonymous attempts to send a request containing a comment injection (1)
@@ -2840,7 +3220,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Anonymous attempts to send a request containing a comment injection (2)
@@ -2865,7 +3245,7 @@ Feature: Create user
     And the response body should be a "user" with a nil lastName
     And the response body should be a "user" with the role "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" jobs
+    And sidekiq should have 1 "event-log" jobs
     And sidekiq should have 1 "request-log" jobs
 
   Scenario: Anonymous attempts to send a request containing a comment injection (3)
@@ -2896,7 +3276,7 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to send a request containing trailing garbage
@@ -2924,5 +3304,27 @@ Feature: Create user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
+
+  # product-specific webhook smoke tests
+  Scenario: Anonymous creates a user and generates authorized webhooks for all products
+    Given the current account is "test1"
+    And the current account has 2 "products"
+    And the current account has 2 "webhook-endpoints" for each "product"
+    When I send a POST request to "/accounts/test1/users" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "email": "xkcd-936@keygen.example",
+            "password": "correcthorsebatterystaple"
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And sidekiq should have 4 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job

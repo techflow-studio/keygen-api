@@ -13,31 +13,31 @@ FactoryBot.define do
     environment { NIL_ENVIRONMENT }
 
     factory :admin do
-      role { build(:role, :admin) }
+      role { build(:role, :admin, account:) }
     end
 
     factory :developer do
-      role { build(:role, :developer) }
+      role { build(:role, :developer, account:) }
     end
 
     factory :support_agent do
-      role { build(:role, :support_agent) }
+      role { build(:role, :support_agent, account:) }
     end
 
     factory :sales_agent do
-      role { build(:role, :sales_agent) }
+      role { build(:role, :sales_agent, account:) }
     end
 
     factory :read_only do
-      role { build(:role, :read_only) }
+      role { build(:role, :read_only, account:) }
     end
 
     trait :admin do
-      role { build(:role, :admin) }
+      role { build(:role, :admin, account:) }
     end
 
     trait :read_only do
-      role { build(:role, :read_only) }
+      role { build(:role, :read_only, account:) }
     end
 
     trait :passwordless do
@@ -66,6 +66,12 @@ FactoryBot.define do
       end
     end
 
+    trait :with_user_license do
+      after :create do |user|
+        create(:license_user, account: user.account, environment: user.environment, user:)
+      end
+    end
+
     trait :with_licenses do
       with_user_licenses
       with_owned_license
@@ -87,12 +93,12 @@ FactoryBot.define do
 
     trait :with_entitled_licenses do
       after :create do |user|
-        licenses = create_list(:license, 3, account: user.account, environment: user.environment, owner: user)
-
-        licenses.each do |license|
-          create_list(:license_entitlement, 10, account: license.account, environment: license.environment, license:)
-        end
+        create_list(:license, 3, :with_entitlements, account: user.account, environment: user.environment, owner: user)
       end
+    end
+
+    trait :entitled do
+      with_entitled_licenses
     end
 
     trait :with_grouped_licenses do

@@ -3,30 +3,6 @@
 require 'sidekiq/web'
 
 Rails.application.routes.draw do
-  domain_constraints = {
-    domain: ENV.fetch('KEYGEN_DOMAIN') {
-      # Get host without subdomains if domain is not explicitly set
-      host    = ENV.fetch('KEYGEN_HOST')
-      domains = host.downcase.strip.split('.')[-2..-1]
-      next if
-        domains.blank?
-
-      domains.join('.')
-    },
-  }
-
-  subdomain_constraints = {
-    subdomain: ENV.fetch('KEYGEN_SUBDOMAIN') {
-      # Get subdomain when subdomain is not explicitly set
-      host       = ENV.fetch('KEYGEN_HOST')
-      subdomains = host.downcase.strip.split('.')[0..-3]
-      next if
-        subdomains.blank?
-
-      subdomains.join('.')
-    },
-  }
-
   if ENV.key?('SIDEKIQ_WEB_USER') && ENV.key?('SIDEKIQ_WEB_PASSWORD')
     mount Sidekiq::Web, at: '/-/sidekiq'
   end
@@ -34,7 +10,7 @@ Rails.application.routes.draw do
   namespace '-' do
     post 'csp-reports', to: proc { |env|
       bytesize = env['rack.input'].size
-      next [422, {}, []] if bytesize > 10.kilobytes
+      next [413, {}, []] if bytesize > 10.kilobytes
 
       payload = env['rack.input'].read
       env['rack.input'].rewind
@@ -46,6 +22,7 @@ Rails.application.routes.draw do
   end
 
   concern :pypi do
+    # see: https://peps.python.org/pep-0503/
     scope module: :pypi, constraints: MimeTypeConstraint.new(:html, raise_on_no_match: true), defaults: { format: :html } do
       get 'simple/',          to: 'simple#index', as: :pypi_simple_packages, trailing_slash: true
       get 'simple/:package/', to: 'simple#show',  as: :pypi_simple_package,  trailing_slash: true
@@ -53,9 +30,85 @@ Rails.application.routes.draw do
   end
 
   concern :tauri do
+    # see: https://v2.tauri.app/plugin/updater/#dynamic-update-server
     scope module: :tauri, constraints: MimeTypeConstraint.new(:binary, :json, raise_on_no_match: true), defaults: { format: :json } do
-      get ':package', to: 'upgrades#show'
+      get ':package', to: 'upgrades#show', as: :tauri_upgrade_package
     end
+  end
+
+  concern :raw do
+    scope module: :raw, defaults: { format: :binary } do
+      get ':product(/@:package)/:release/:artifact', to: 'release_artifacts#show', as: :raw_download_artifact, constraints: {
+        product: /[^\/]*/ ,
+        package: /[^\/]*/ ,
+        release: /[^\/]*/ ,
+        artifact: /.*/,
+      }
+    end
+  end
+
+  concern :rubygems do
+    # see: https://github.com/rubygems/guides/blob/e0a52c4ce6a6cbfb37886c52f2a8ac1c4b9fec77/rubygems-org-compact-index-api.md
+    scope module: :rubygems, constraints: MimeTypeConstraint.new(:text, raise_on_no_match: true), defaults: { format: :text } do
+      get 'versions',  to: 'compact_index#versions', as: :rubygems_compact_versions
+      get 'info/:gem', to: 'compact_index#info',     as: :rubygems_compact_info
+      get 'names',     to: 'compact_index#names',    as: :rubygems_compact_names
+
+      # signals compact index support to rubygems
+      root via: :head, to: 'compact_index#ping', as: :rubygems_compact_ping
+    end
+
+    scope module: :rubygems, defaults: { format: :binary } do
+      get 'quick/Marshal.4.8/:gem.gemspec.rz', to: 'specs#quick_gemspec',    as: :rubygems_quick_gemspec,    constraints: { gem: /[^\/]+/ }
+      get 'specs.4.8.gz',                      to: 'specs#specs',            as: :rubygems_specs
+      get 'latest_specs.4.8.gz',               to: 'specs#latest_specs',     as: :rubygems_latest_specs
+      get 'prerelease_specs.4.8.gz',           to: 'specs#prerelease_specs', as: :rubygems_prerelease_specs
+      get 'gems/:gem.gem',                     to: 'gems#show',              as: :rubygems_gem,              constraints: { gem: /[^\/]+/ }
+    end
+  end
+
+  concern :npm do
+    # see: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/responses/package-metadata.md
+    scope module: :npm, constraints: MimeTypeConstraint.new(:json, raise_on_no_match: true), defaults: { format: :json } do
+      get ':package', to: 'package_metadata#show', as: :npm_package_metadata, constraints: {
+        # see: https://docs.npmjs.com/cli/v9/configuring-npm/package-json#name
+        package: /(?:@([a-z0-9][a-z0-9-]*[a-z0-9])(\/|%2F))?([a-z0-9][a-z0-9._-]*[a-z0-9])/,
+      }
+    end
+
+    # ignore these npm requests entirely for now e.g. POST /-/npm/v1/security/advisories/bulk
+    scope module: :npm, defaults: { format: :binary } do
+      match '/-/npm/*wildcard', via: :all, to: -> env { [410, {}, []] }
+    end
+  end
+
+  concern :oci do
+    # NOTE(ezekg) /v2 namespace is handled outside of this because docker wants it to always be at the root...
+    scope module: :oci, defaults: { format: :json } do
+      # see: https://github.com/opencontainers/distribution-spec/blob/main/spec.md#pulling-manifests
+      match ':package/manifests/:reference', via: %i[head get], to: 'manifests#show', as: :oci_manifest, constraints: {
+        package: /[^\/]*/,
+        reference: /[^\/]*/,
+      }
+
+      # see: https://github.com/opencontainers/distribution-spec/blob/main/spec.md#pulling-blobs
+      match ':package/blobs/:digest', via: %i[head get], to: 'blobs#show', as: :oci_blob, constraints: {
+        package: /[^\/]*/,
+        digest: /[^\/]*/,
+      }
+
+      # see: https://github.com/opencontainers/distribution-spec/blob/main/spec.md#listing-tags
+      get ':package/tags/list', to: 'tags#index', as: :oci_tags, constraints: {
+        package: /[^\/]*/,
+      }
+
+      # ignore other requests entirely for now e.g. GET /v2/:namespace/referrers/:digest
+      match '*wildcard', via: :all, to: -> env { [405, {}, []] }
+    end
+  end
+
+  concern :sso do
+    get :sso, to: 'sso#callback', as: :sso_callback
   end
 
   concern :v1 do
@@ -347,58 +400,17 @@ Rails.application.routes.draw do
       end
 
       ee do
-        resources :request_logs, path: 'request-logs', only: %i[index show]  do
-          collection do
-            scope :actions, module: 'request_logs/actions' do
-              get :count, to: 'counts#count'
-            end
-          end
-        end
+        resources :request_logs, path: 'request-logs', only: %i[index show]
+        resources :event_logs, path: 'event-logs', only: %i[index show]
 
         resources :environments do
           scope module: 'environments/relationships' do
             resources :tokens, only: %i[index show create]
           end
         end
-
-        resources :event_logs, path: 'event-logs', only: %i[index show]
-      end
-
-      resources :metrics, only: %i[index show] do
-        collection do
-          scope :actions, module: 'metrics/actions' do
-            get :count, to: 'counts#count'
-          end
-        end
-      end
-
-      resources :analytics, only: [] do
-        collection do
-          scope :actions, module: 'analytics/actions' do
-            get :top_licenses_by_volume, path: 'top-licenses-by-volume', to: 'counts#top_licenses_by_volume'
-            get :top_urls_by_volume,     path: 'top-urls-by-volume',     to: 'counts#top_urls_by_volume'
-            get :top_ips_by_volume,      path: 'top-ips-by-volume',      to: 'counts#top_ips_by_volume'
-            get :count,                                                  to: 'counts#count'
-          end
-        end
       end
 
       post :search, to: 'searches#search'
-    end
-
-    # Artifact :show action needs to be a bit loose with the Accept header, so we're
-    # defining the route outside of the restrictive mime type constraint above.
-    scope defaults: { format: :jsonapi } do
-      resources :release_artifacts, only: %i[show], path: 'artifacts', constraints: { id: /.*/, format: /.*/ } do
-        member do
-          # Vanity URLs where we route by ID but also supply a filename for compatibility
-          # with the various package managers that expect a URL with an extension.
-          get ':filename', to: 'release_artifacts#show', as: :vanity, constraints: {
-            id: UUID_URL_RE,
-            filename: /.*/,
-          }
-        end
-      end
     end
 
     # Likewise, we have a legacy endpoint that needs to accept a variety of content
@@ -415,6 +427,25 @@ Rails.application.routes.draw do
       end
     end
 
+    # Artifact and engine actions needs to be a bit loose with the allowed domain and Accept
+    # header, so we're defining the route outside of any restrictive domain/subdomain
+    # and mime type constraints. Essentially, we want these routes to be able to be
+    # accessed regardless of domain or format. The domain aspect mainly is because
+    # auth isn't always forwarded during redirects e.g. when redirecting from
+    # rubygems.pkg.keygen.sh to api.keygen.sh, which breaks downloads.
+    scope defaults: { format: :jsonapi } do
+      resources :release_artifacts, only: %i[show], path: 'artifacts', constraints: { id: /.*/, format: /.*/ } do
+        member do
+          # Vanity URLs where we route by ID but also supply a filename for compatibility
+          # with the various package managers that expect a URL with an extension.
+          get ':filename', to: 'release_artifacts#show', as: :vanity, constraints: {
+            id: UUID_URL_RE,
+            filename: /.*/,
+          }
+        end
+      end
+    end
+
     # Release engines can support and respond with a variety of mime types, so
     # we're defining those routes here with their own unique constraints.
     namespace :release_engine, module: :release_engines, path: 'engines' do
@@ -424,12 +455,43 @@ Rails.application.routes.draw do
       scope :tauri do
         concerns :tauri
       end
+      scope :raw do
+        concerns :raw
+      end
+      scope :rubygems do
+        concerns :rubygems
+      end
+      scope :npm do
+        concerns :npm
+      end
+      scope :oci do
+        concerns :oci
+      end
     end
   end
 
-  if Keygen.multiplayer?
+  concern :priv do
+    scope constraints: MimeTypeConstraint.new(:jsonapi, :json, :binary, raise_on_no_match: true), defaults: { format: :json } do
+      namespace :analytics do
+        get 'events/:event',             to: 'events#show',             as: :event,            constraints: { event: /.*/ }
+        get 'leaderboards/:leaderboard', to: 'leaderboards#show',       as: :leaderboard
+        get 'heatmaps/:heatmap',         to: 'heatmaps#show',           as: :heatmap
+        get 'gauges/validations',        to: 'gauges/validations#show', as: :validation_gauge # specialized gauge
+        get 'gauges/requests',           to: 'gauges/requests#show',    as: :request_gauge
+        get 'gauges/events(/:event)',    to: 'gauges/events#show',      as: :event_gauge,      constraints: { event: /.*/ }
+        get 'gauges/:metric',            to: 'gauges#show',             as: :gauge
+        get 'sparks/validations',        to: 'sparks/validations#show', as: :validation_spark # specialized spark
+        get 'sparks/requests',           to: 'sparks/requests#show',    as: :request_spark
+        get 'sparks/events(/:event)',    to: 'sparks/events#show',      as: :event_spark,      constraints: { event: /.*/ }
+        get 'sparks/:metric',            to: 'sparks#show',             as: :spark
+        get 'usage',                     to: 'usage#show',              as: :usage
+      end
+    end
+  end
+
+  if Keygen.cloud?
     # Simplified short URLs for artifact distribution
-    scope module: :bin, constraints: { subdomain: %w[bin get], **domain_constraints, format: :jsonapi } do
+    scope module: :bin, constraints: { domain: Keygen::DOMAIN, subdomain: %w[bin get], format: :jsonapi } do
       version_constraint '<=1.0' do
         scope module: :v1x0 do
           get ':account_id',     constraints: { account_id: /[^\/]*/ },           to: 'release_artifacts#index', as: :bin_artifacts
@@ -444,36 +506,9 @@ Rails.application.routes.draw do
     end
 
     # Routes for Stdout (e.g. unsubscribe, resubscribe)
-    scope module: :stdout, constraints: { subdomain: 'stdout', **domain_constraints, format: :html } do
+    scope module: :stdout, constraints: { domain: Keygen::DOMAIN, subdomain: 'stdout', format: :html } do
       get 'unsub/:ciphertext', constraints: { ciphertext: /.*/ }, to: 'subscribers#unsubscribe', as: :stdout_unsubscribe
       get 'resub/:ciphertext', constraints: { ciphertext: /.*/ }, to: 'subscribers#resubscribe', as: :stdout_resubscribe
-    end
-  end
-
-  # Subdomains for our supported distribution engines (i.e. package managers)
-  scope constraints: { subdomain: /\.pkg$/, **domain_constraints } do
-    # PyPI
-    scope module: 'api/v1/release_engines', constraints: { subdomain: 'pypi.pkg' } do
-      case
-      when Keygen.multiplayer?
-        scope ':account_id', as: :account do
-          concerns :pypi
-        end
-      when Keygen.singleplayer?
-        concerns :pypi
-      end
-    end
-
-    # Tauri
-    scope module: 'api/v1/release_engines', constraints: { subdomain: 'tauri.pkg' } do
-      case
-      when Keygen.multiplayer?
-        scope ':account_id', as: :account do
-          concerns :tauri
-        end
-      when Keygen.singleplayer?
-        concerns :tauri
-      end
     end
   end
 
@@ -485,45 +520,54 @@ Rails.application.routes.draw do
         get :webhooks, to: 'health#webhook_health'
       end
 
-      constraints **domain_constraints, **subdomain_constraints do
-        if Keygen.multiplayer?
-          post :stripe, to: 'stripe#receive_webhook'
+      constraints domain: Keygen::DOMAIN do
+        constraints subdomain: Keygen::SUBDOMAIN do
+          if Keygen.cloud?
+            post :stripe, to: 'stripe#callback', as: :stripe_callback
+            post :slack,  to: 'slack#callback',  as: :slack_callback
 
-          # Pricing
-          scope constraints: MimeTypeConstraint.new(:jsonapi, :json, raise_on_no_match: true), defaults: { format: :jsonapi } do
-            resources :plans, only: %i[index show]
+            # Pricing
+            scope constraints: MimeTypeConstraint.new(:jsonapi, :json, raise_on_no_match: true), defaults: { format: :jsonapi } do
+              resources :plans, only: %i[index show]
+            end
           end
-        end
 
-        # Recover
-        scope constraints: MimeTypeConstraint.new(:jsonapi, :json, raise_on_no_match: true), defaults: { format: :jsonapi } do
-          post :recover, to: 'recoveries#recover'
+          # Recover
+          scope constraints: MimeTypeConstraint.new(:jsonapi, :json, raise_on_no_match: true), defaults: { format: :jsonapi } do
+            post :recover, to: 'recoveries#recover'
 
-          # Account
-          case
-          when Keygen.multiplayer?
-            resources :accounts, param: :account_id, only: %i[show create update destroy]
-          when Keygen.singleplayer?
-            resources :accounts, param: :account_id, only: %i[show update destroy]
+            # Account
+            case
+            when Keygen.multiplayer?
+              resources :accounts, param: :account_id, only: %i[show create update destroy]
+            when Keygen.singleplayer?
+              resources :accounts, param: :account_id, only: %i[show update destroy]
+            end
           end
         end
 
         # Routes with :account_id scope i.e. multiplayer mode. Most of these
-        # routes are also available in singleplayer mode for compatiblity.
+        # routes are also available in singleplayer mode for compatibility.
         scope 'accounts/:account_id', as: :account do
-          if Keygen.multiplayer?
-            scope constraints: MimeTypeConstraint.new(:jsonapi, :json, raise_on_no_match: true), defaults: { format: :jsonapi } do
-              scope module: 'accounts/relationships' do
-                resource :billing, only: %i[show update]
-                resource :plan,    only: %i[show update]
+          scope constraints: MimeTypeConstraint.new(:jsonapi, :json, raise_on_no_match: true), defaults: { format: :jsonapi } do
+            constraints subdomain: Keygen::SUBDOMAIN do
+              if Keygen.cloud?
+                scope module: 'accounts/relationships' do
+                  resource :billing, only: %i[show update]
+                  resource :plan,    only: %i[show update]
+                end
+
+                scope :actions, module: 'accounts/actions' do
+                  post :manage_subscription, path: 'manage-subscription', to: 'subscription#manage'
+                  post :pause_subscription,  path: 'pause-subscription',  to: 'subscription#pause'
+                  post :resume_subscription, path: 'resume-subscription', to: 'subscription#resume'
+                  post :cancel_subscription, path: 'cancel-subscription', to: 'subscription#cancel'
+                  post :renew_subscription,  path: 'renew-subscription',  to: 'subscription#renew'
+                end
               end
 
-              scope :actions, module: 'accounts/actions' do
-                post :manage_subscription, path: 'manage-subscription', to: 'subscription#manage'
-                post :pause_subscription,  path: 'pause-subscription',  to: 'subscription#pause'
-                post :resume_subscription, path: 'resume-subscription', to: 'subscription#resume'
-                post :cancel_subscription, path: 'cancel-subscription', to: 'subscription#cancel'
-                post :renew_subscription,  path: 'renew-subscription',  to: 'subscription#renew'
+              scope module: 'accounts/relationships' do
+                resources :account_settings, path: 'settings'
               end
             end
           end
@@ -536,6 +580,108 @@ Rails.application.routes.draw do
       # also used for CNAME routing (under multiplayer mode).
       concerns :v1
     end
+  end
+
+  # Subdomains for our supported distribution engines (i.e. package managers)
+  scope constraints: { domain: Keygen::DOMAIN, subdomain: /\.pkg$/ } do
+    scope module: 'api/v1/release_engines', constraints: { subdomain: 'pypi.pkg' } do
+      case
+      when Keygen.multiplayer?
+        scope ':account_id', as: :account do
+          concerns :pypi
+        end
+      when Keygen.singleplayer?
+        concerns :pypi
+      end
+    end
+
+    scope module: 'api/v1/release_engines', constraints: { subdomain: 'tauri.pkg' } do
+      case
+      when Keygen.multiplayer?
+        scope ':account_id', as: :account do
+          concerns :tauri
+        end
+      when Keygen.singleplayer?
+        concerns :tauri
+      end
+    end
+
+    scope module: 'api/v1/release_engines', constraints: { subdomain: 'raw.pkg' } do
+      case
+      when Keygen.multiplayer?
+        scope ':account_id', as: :account do
+          concerns :raw
+        end
+      when Keygen.singleplayer?
+        concerns :raw
+      end
+    end
+
+    scope module: 'api/v1/release_engines', constraints: { subdomain: 'rubygems.pkg' } do
+      case
+      when Keygen.multiplayer?
+        scope ':account_id', as: :account do
+          concerns :rubygems
+        end
+      when Keygen.singleplayer?
+        concerns :rubygems
+      end
+    end
+
+    scope module: 'api/v1/release_engines', constraints: { subdomain: 'npm.pkg' } do
+      case
+      when Keygen.multiplayer?
+        scope ':account_id', as: :account do
+          concerns :npm
+        end
+      when Keygen.singleplayer?
+        concerns :npm
+      end
+    end
+
+    scope module: 'api/v1/release_engines', constraints: { subdomain: 'oci.pkg' } do
+      # NOTE(ezekg) /v2 namespace is handled here because docker wants it at the root...
+      scope :v2 do
+        # see: https://github.com/distribution/distribution/blob/main/docs/content/spec/api.md#api-version-check
+        # see: https://github.com/opencontainers/distribution-spec/blob/main/spec.md#endpoints
+        match '/', via: %i[head get], to: -> env { [200, {'Docker-Distribution-Api-Version': 'registry/2.0'}, []] }
+
+        case
+        when Keygen.multiplayer?
+          scope ':account_id', as: :account do
+            concerns :oci
+          end
+        when Keygen.singleplayer?
+          concerns :oci
+        end
+      end
+    end
+  end
+
+  # subdomains for authentication e.g. SSO
+  scope constraints: { domain: Keygen::DOMAIN, subdomain: 'auth' } do
+    scope module: :auth do
+      concerns :sso
+    end
+  end
+
+  # internal endpoints e.g. analytics
+  namespace :priv, path: '-' do
+    scope 'accounts/:account_id', as: :account do
+      concerns :priv
+    end
+
+    concerns :priv
+  end
+
+  # route helpers for redirecting to Portal
+  direct :portal do |segment, options|
+    Keygen::Portal.url_for(segment, **options)
+  end
+
+  # route helpers for redirecting to docs
+  direct :docs do |segment, options|
+    Keygen::Docs.url_for(segment, **options)
   end
 
   %w[500 503].each do |code|

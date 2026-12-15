@@ -17,7 +17,7 @@ Feature: Create machine
     Then the response status should be "403"
     And the current account should have 0 "machines"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for their account
@@ -59,8 +59,144 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine with complex metadata
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "4d:Eq:UV:D3:XZ:tL:WN:Bz:mA:Eg:E6:Mk:YX:dK:NC",
+            "metadata": {
+              "cpuCount": 16,
+              "cpuCountPhysical": 8,
+              "memoryTotal": 17179869184,
+              "memoryAvailable": 8589934592,
+              "bootTime": 1600000000,
+              "diskTotal": 500000000000,
+              "diskUsed": 250000000000,
+              "diskFree": 250000000000,
+              "platformSystem": "Linux",
+              "platformRelease": "test-release",
+              "platformVersion": "test-version",
+              "platformMachine": "x86_64",
+              "platformProcessor": "generic-processor",
+              "hostname": "test-host",
+              "osPrettyName": "TestOS 1.0",
+              "osName": "TestOS",
+              "osVersionId": "1.0",
+              "osVersion": "1.0.0",
+              "osVersionCodename": "testcodename",
+              "osId": "testos",
+              "osIdLike": "testnix",
+              "osHomeUrl": "https://example.com/",
+              "osSupportUrl": "https://support.example.com/",
+              "osBugReportUrl": "https://bugs.example.com/",
+              "osPrivacyPolicyUrl": "https://example.com/privacy",
+              "osUbuntuCodename": "testcodename",
+              "kernelVersion": "test-kernel-version",
+              "kernelCmdline": "BOOT_IMAGE=/boot/test-kernel root=UUID=00000000-0000-0000-0000-000000000000 ro console=tty0",
+              "cpuModel": "Generic CPU Model @ 2.50GHz",
+              "kernelMemoryTotal": "1024000 kB",
+              "gpuDevices": [
+                "gpu0",
+                "gpu1",
+                "gpu-virtual"
+              ],
+              "gpuCount": 3,
+              "networkInterfaces": [
+                {
+                  "name": "lo",
+                  "ipv4": "127.0.0.1",
+                  "ipv6": "::1"
+                },
+                {
+                  "name": "eth0",
+                  "ipv4": "192.0.2.1"
+                }
+              ]
+            }
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "machine" with the following attributes:
+      """
+      {
+        "fingerprint": "4d:Eq:UV:D3:XZ:tL:WN:Bz:mA:Eg:E6:Mk:YX:dK:NC",
+        "metadata": {
+          "cpuCount": 16,
+          "cpuCountPhysical": 8,
+          "memoryTotal": 17179869184,
+          "memoryAvailable": 8589934592,
+          "bootTime": 1600000000,
+          "diskTotal": 500000000000,
+          "diskUsed": 250000000000,
+          "diskFree": 250000000000,
+          "platformSystem": "Linux",
+          "platformRelease": "test-release",
+          "platformVersion": "test-version",
+          "platformMachine": "x86_64",
+          "platformProcessor": "generic-processor",
+          "hostname": "test-host",
+          "osPrettyName": "TestOS 1.0",
+          "osName": "TestOS",
+          "osVersionId": "1.0",
+          "osVersion": "1.0.0",
+          "osVersionCodename": "testcodename",
+          "osId": "testos",
+          "osIdLike": "testnix",
+          "osHomeUrl": "https://example.com/",
+          "osSupportUrl": "https://support.example.com/",
+          "osBugReportUrl": "https://bugs.example.com/",
+          "osPrivacyPolicyUrl": "https://example.com/privacy",
+          "osUbuntuCodename": "testcodename",
+          "kernelVersion": "test-kernel-version",
+          "kernelCmdline": "BOOT_IMAGE=/boot/test-kernel root=UUID=00000000-0000-0000-0000-000000000000 ro console=tty0",
+          "cpuModel": "Generic CPU Model @ 2.50GHz",
+          "kernelMemoryTotal": "1024000 kB",
+          "gpuDevices": [
+            "gpu0",
+            "gpu1",
+            "gpu-virtual"
+          ],
+          "gpuCount": 3,
+          "networkInterfaces": [
+            {
+              "name": "lo",
+              "ipv4": "127.0.0.1",
+              "ipv6": "::1"
+            },
+            {
+              "name": "eth0",
+              "ipv4": "192.0.2.1"
+            }
+          ]
+        }
+
+      }
+      """
+    And the response should contain a valid signature header for "test1"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
 
   Scenario: Admin creates a machine with an owner (license owner matches license owner)
     Given I am an admin of account "test1"
@@ -107,7 +243,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with an owner (license owner matches license user)
@@ -156,7 +292,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with an owner (license owner is not associated)
@@ -205,10 +341,53 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: Admin creates a machine with a nil owner
+  Scenario: Admin creates a machine with a null owner (relationship)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
+    And the current account has 1 "user"
+    And the current account has 1 "license" for the last "user" as "owner"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "4d:Eq:UV:D3:XZ:tL:WN:Bz:mA:Eg:E6:Mk:YX:dK:NC"
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            },
+            "owner": null
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "machine" with the fingerprint "4d:Eq:UV:D3:XZ:tL:WN:Bz:mA:Eg:E6:Mk:YX:dK:NC"
+    And the response body should be a "machine" with the following relationships:
+      """
+      {
+        "owner": {
+          "links": { "related": "/v1/accounts/$account/machines/$machines[0]/owner" },
+          "data": null
+        }
+      }
+      """
+    And the response should contain a valid signature header for "test1"
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine with a null owner (linkage)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 2 "webhook-endpoints"
@@ -250,7 +429,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Developer creates a machine for their account
@@ -409,7 +588,7 @@ Feature: Create machine
       { "Keygen-Environment": null }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -461,7 +640,7 @@ Feature: Create machine
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -510,7 +689,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -555,7 +734,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -607,7 +786,7 @@ Feature: Create machine
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -656,7 +835,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -701,7 +880,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -734,7 +913,7 @@ Feature: Create machine
       """
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -787,7 +966,7 @@ Feature: Create machine
       """
     And the current account should have 1 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -840,7 +1019,7 @@ Feature: Create machine
       """
     And the current account should have 1 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -887,7 +1066,7 @@ Feature: Create machine
       """
     And the current account should have 1 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -938,7 +1117,7 @@ Feature: Create machine
       """
     And the current account should have 0 "machines"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -984,7 +1163,7 @@ Feature: Create machine
       """
     And the current account should have 0 "machines"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with nested hardware components
@@ -1054,7 +1233,7 @@ Feature: Create machine
     And the current account should have 1 "machine"
     And the current account should have 3 "components"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with too many hardware components
@@ -1120,7 +1299,7 @@ Feature: Create machine
     And the current account should have 0 "machines"
     And the current account should have 0 "components"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with duplicate hardware components
@@ -1194,7 +1373,7 @@ Feature: Create machine
     And the current account should have 0 "machines"
     And the current account should have 0 "components"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with conflicting hardware components (UNIQUE_PER_ACCOUNT)
@@ -1256,7 +1435,7 @@ Feature: Create machine
     And the current account should have 1 "machine"
     And the current account should have 1 "component"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with conflicting hardware components (UNIQUE_PER_PRODUCT)
@@ -1319,7 +1498,7 @@ Feature: Create machine
     And the current account should have 1 "machine"
     And the current account should have 1 "component"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with conflicting hardware components (UNIQUE_PER_POLICY)
@@ -1381,7 +1560,7 @@ Feature: Create machine
     And the current account should have 1 "machine"
     And the current account should have 1 "component"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with conflicting hardware components (UNIQUE_PER_LICENSE)
@@ -1443,7 +1622,7 @@ Feature: Create machine
     And the current account should have 1 "machine"
     And the current account should have 1 "component"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with conflicting hardware components (UNIQUE_PER_MACHINE)
@@ -1501,7 +1680,7 @@ Feature: Create machine
     And the current account should have 2 "machines"
     And the current account should have 2 "components"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine with nested hardware components (has permission)
@@ -1574,7 +1753,7 @@ Feature: Create machine
     And the current account should have 1 "machine"
     And the current account should have 3 "components"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine with nested hardware components (no permission)
@@ -1647,7 +1826,7 @@ Feature: Create machine
     And the current account should have 0 "machines"
     And the current account should have 0 "components"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped machine for their account
@@ -1688,7 +1867,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped machine for their account (null group)
@@ -1729,7 +1908,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped machine for their account (invalid group)
@@ -1772,7 +1951,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped machine for their account (limit exceeded, explicit group)
@@ -1824,7 +2003,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped machine for their account (limit exceeded, inherited group)
@@ -1877,7 +2056,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped machine for their account (inherited from license)
@@ -1923,7 +2102,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped machine for their account (inherited from user)
@@ -1974,7 +2153,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -2030,7 +2209,7 @@ Feature: Create machine
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "machine"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a grouped machine for their account
@@ -2081,7 +2260,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a grouped machine for their account
@@ -2129,7 +2308,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a grouped machine for their account
@@ -2172,7 +2351,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for their account with a UUID fingerprint
@@ -2204,7 +2383,7 @@ Feature: Create machine
     And the response body should be a "machine" with the fingerprint "977f1752-d6a9-4669-a6af-b039154ec40f"
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for their account with a fingerprint matching another machine's ID
@@ -2235,7 +2414,7 @@ Feature: Create machine
       """
     Then the response status should be "422"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for their account with a fingerprint matching a reserved word
@@ -2266,7 +2445,7 @@ Feature: Create machine
       """
     Then the response status should be "422"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with missing fingerprint
@@ -2293,7 +2472,7 @@ Feature: Create machine
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with missing license
@@ -2315,7 +2494,7 @@ Feature: Create machine
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with an invalid license UUID
@@ -2345,7 +2524,7 @@ Feature: Create machine
       """
     Then the response status should be "422"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a machine for their license (as license owner)
@@ -2377,7 +2556,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "mN:8M:uK:WL:Dx:8z:Vb:9A:ut:zD:FA:xL:fv:zt:ZE"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
     # Sanity check on license's machine counter
@@ -2390,7 +2569,7 @@ Feature: Create machine
       {
         "machines": {
           "links": { "related": "/v1/accounts/$account/licenses/$licenses[0]/machines" },
-          "meta": { "cores": 0, "count": 1 }
+          "meta": { "cores": 0, "memory": 0, "disk": 0, "count": 1 }
         }
       }
       """
@@ -2431,7 +2610,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "mN:8M:uK:WL:Dx:8z:Vb:9A:ut:zD:FA:xL:fv:zt:ZE"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a machine for their license (as licensee, other owner)
@@ -2470,7 +2649,7 @@ Feature: Create machine
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a machine for their license (as licensee, no owner)
@@ -2502,7 +2681,7 @@ Feature: Create machine
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a machine for their license with a protected policy
@@ -2537,7 +2716,7 @@ Feature: Create machine
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a machine for an unprotected license
@@ -2573,7 +2752,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "mN:8M:uK:WL:Dx:8z:Vb:9A:ut:zD:FA:xL:fv:zt:ZE"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine for their license
@@ -2610,7 +2789,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine for a protected license
@@ -2652,7 +2831,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine for a protected license but they've hit their activation limit
@@ -2711,7 +2890,7 @@ Feature: Create machine
       """
     And the current account should have 0 "machines"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine for their license with a duplicate fingerprint
@@ -2778,7 +2957,7 @@ Feature: Create machine
       """
     And the current account should have 1 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine for their license with a blank fingerprint
@@ -2837,7 +3016,7 @@ Feature: Create machine
       """
     And the current account should have 0 "machines"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine for another license
@@ -2873,7 +3052,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a machine associated to a license they don't own
@@ -2929,7 +3108,7 @@ Feature: Create machine
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a machine for another user's license
@@ -2960,7 +3139,7 @@ Feature: Create machine
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Unauthenticated user attempts to create a machine
@@ -2988,7 +3167,7 @@ Feature: Create machine
       """
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin of another account attempts to create a machine
@@ -3018,7 +3197,7 @@ Feature: Create machine
       """
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has already reached its limit (allows overages)
@@ -3072,7 +3251,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has already reached its limit (allows 1.25x overages)
@@ -3113,7 +3292,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its limit (allows 1.25x overages)
@@ -3164,7 +3343,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has already reached its limit (allows 1.5x overages)
@@ -3218,7 +3397,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its limit (allows 1.5x overages)
@@ -3282,7 +3461,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has already reached its limit (allows 2x overages)
@@ -3336,7 +3515,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its limit (allows 2x overages)
@@ -3400,7 +3579,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that does not have a limit (no overages)
@@ -3454,7 +3633,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has almost reached its limit (no overages)
@@ -3508,7 +3687,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has already reached its limit (no overages)
@@ -3572,7 +3751,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has already reached its limit (allow overages)
@@ -3626,7 +3805,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has already reached its limit (allows 2x overages)
@@ -3680,7 +3859,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has exceeded its limit (allows 2x overages)
@@ -3744,7 +3923,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has already reached its limit (no overages)
@@ -3808,7 +3987,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that does not have a limit (no overages)
@@ -3862,7 +4041,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response body should be a "machine" with the fingerprint "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that is under its limit (PER_USER leasing strategy, with owner)
@@ -3912,7 +4091,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that is under its limit (PER_USER leasing strategy, no owner)
@@ -3956,7 +4135,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its limit (PER_USER leasing strategy, with owner)
@@ -4016,7 +4195,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its limit (PER_USER leasing strategy, no owner)
@@ -4070,7 +4249,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that is under its overage limit (PER_USER leasing strategy, with owner)
@@ -4121,7 +4300,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that is under its overage limit (PER_USER leasing strategy, no owner)
@@ -4166,7 +4345,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its overage limit (PER_USER leasing strategy, with owner)
@@ -4227,7 +4406,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its overage limit (PER_USER leasing strategy, no owner)
@@ -4282,7 +4461,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has not reached its limit (PER_USER leasing strategy, with owner)
@@ -4331,7 +4510,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has not reached its limit (PER_USER leasing strategy, no owner)
@@ -4374,7 +4553,7 @@ Feature: Create machine
     Then the response status should be "201"
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has exceeded its limit (PER_USER leasing strategy, with owner)
@@ -4433,7 +4612,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has exceeded its limit (PER_USER leasing strategy, no owner)
@@ -4487,7 +4666,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine with a fingerprint from another license's machine for a license-scoped machine uniqueness strategy
@@ -4551,7 +4730,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine with a fingerprint matching another license's machine for a policy-scoped machine uniqueness strategy (same policy)
@@ -4619,7 +4798,7 @@ Feature: Create machine
       """
     And the current account should have 1 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine with a fingerprint from another license's machine for a policy-scoped machine uniqueness strategy (different policy)
@@ -4677,7 +4856,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine with a fingerprint from another license's machine for a product-scoped machine uniqueness strategy (same product)
@@ -4746,7 +4925,7 @@ Feature: Create machine
       """
     And the current account should have 1 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine with a fingerprint from another license's machine for a product-scoped machine uniqueness strategy (different product)
@@ -4810,7 +4989,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 3 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License creates a machine with a fingerprint from another license's machine for a account-scoped machine uniqueness strategy (same account)
@@ -4878,7 +5057,7 @@ Feature: Create machine
       """
     And the current account should have 1 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has not reached its core limit
@@ -4937,7 +5116,7 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "12"
     And the first "license" should have a correct machine core count
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its core limit (no overages)
@@ -5004,7 +5183,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license with a max cores override (no overages)
@@ -5064,7 +5243,7 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "32"
     And the first "license" should have a correct machine core count
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its core limit (allow overage)
@@ -5123,7 +5302,7 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "16"
     And the first "license" should have a correct machine core count
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that is under its core overage limit (allow 1.5x overage)
@@ -5180,7 +5359,7 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "16"
     And the first "license" should have a correct machine core count
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its core overage limit (allow 1.5x overage)
@@ -5245,7 +5424,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that is under its core overage limit (allow 2x overage)
@@ -5302,7 +5481,7 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "16"
     And the first "license" should have a correct machine core count
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its core overage limit (allow 2x overage)
@@ -5367,7 +5546,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has not reached its core limit
@@ -5418,7 +5597,7 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "8"
     And the first "license" should have a correct machine core count
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has exceeded its core limit
@@ -5477,7 +5656,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that is under its limit (PER_USER leasing strategy, with owner)
@@ -5534,7 +5713,7 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "16"
     And the first "license" should have a correct machine core count
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that is under its core overage limit (PER_USER leasing strategy, no owner)
@@ -5585,7 +5764,7 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "16"
     And the first "license" should have a correct machine core count
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its core overage limit (PER_USER leasing strategy, with owner)
@@ -5658,7 +5837,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a floating license that has exceeded its core overage limit (PER_USER leasing strategy, no owner)
@@ -5717,7 +5896,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has not reached its core limit (PER_USER leasing strategy, no owner)
@@ -5762,7 +5941,7 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "8"
     And the first "license" should have a correct machine core count
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine for a node-locked license that has exceeded its core limit (PER_USER leasing strategy, no owner)
@@ -5815,7 +5994,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with an invalid core count
@@ -5857,7 +6036,7 @@ Feature: Create machine
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a machine with a large core count but policy has no maximum
@@ -5891,7 +6070,830 @@ Feature: Create machine
     And the response body should be a "machine" with the cores "2147483647"
     And the first "license" should have a correct machine core count
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license that has not reached its memory limit
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "NO_OVERAGE",
+        "maxMachines": 10,
+        "maxMemory": 32768,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]"
+      }
+      """
+    And the current account has 2 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "memory": 8192
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "memory": 12288
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the memory "12288"
+    And the first "license" should have a correct machine memory count
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license that has exceeded its memory limit (no overages)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "NO_OVERAGE",
+        "maxMachines": 10,
+        "maxMemory": 32768,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]"
+      }
+      """
+    And the current account has 3 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "memory": 8192
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "memory": 12288
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "machine memory has exceeded maximum allowed for license (32768)",
+        "code": "MACHINE_MEMORY_LIMIT_EXCEEDED",
+        "source": {
+          "pointer": "/data"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license with a max memory override (no overages)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "NO_OVERAGE",
+        "maxMachines": 10,
+        "maxMemory": 32768,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]",
+        "maxMemory": 65536
+      }
+      """
+    And the current account has 4 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "memory": 8192
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "memory": 32768
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the memory "32768"
+    And the first "license" should have a correct machine memory count
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license that has exceeded its memory limit (allow overage)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "ALWAYS_ALLOW_OVERAGE",
+        "maxMachines": 10,
+        "maxMemory": 32768,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]"
+      }
+      """
+    And the current account has 3 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "memory": 8192
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "memory": 16384
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the memory "16384"
+    And the first "license" should have a correct machine memory count
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license that is under its memory overage limit (allow 1.5x overage)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "ALLOW_1_5X_OVERAGE",
+        "maxMachines": 10,
+        "maxMemory": 32768,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]"
+      }
+      """
+    And the current account has 3 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "memory": 8192
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "memory": 16384
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the memory "16384"
+    And the first "license" should have a correct machine memory count
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license that has exceeded its memory overage limit (allow 1.5x overage)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "ALLOW_1_5X_OVERAGE",
+        "maxMachines": 10,
+        "maxMemory": 32768,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]"
+      }
+      """
+    And the current account has 6 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "memory": 8192
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "memory": 16384
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "machine memory has exceeded maximum allowed for license (32768)",
+        "code": "MACHINE_MEMORY_LIMIT_EXCEEDED",
+        "source": {
+          "pointer": "/data"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine with an invalid memory count
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "license"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "memory": -1
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "must be greater than or equal to 1",
+        "source": {
+          "pointer": "/data/attributes/memory"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine with a large memory count but policy has no maximum
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
+    And the current account has 1 "license"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "memory": 9223372036854775807
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the memory "9223372036854775807"
+    And the first "license" should have a correct machine memory count
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license that has not reached its disk limit
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "NO_OVERAGE",
+        "maxMachines": 10,
+        "maxDisk": 1048576,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]"
+      }
+      """
+    And the current account has 2 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "disk": 262144
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "disk": 393216
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the disk "393216"
+    And the first "license" should have a correct machine disk count
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license that has exceeded its disk limit (no overages)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "NO_OVERAGE",
+        "maxMachines": 10,
+        "maxDisk": 1048576,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]"
+      }
+      """
+    And the current account has 3 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "disk": 262144
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "disk": 393216
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "machine disk has exceeded maximum allowed for license (1048576)",
+        "code": "MACHINE_DISK_LIMIT_EXCEEDED",
+        "source": {
+          "pointer": "/data"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license with a max disk override (no overages)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "NO_OVERAGE",
+        "maxMachines": 10,
+        "maxDisk": 1048576,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]",
+        "maxDisk": 2097152
+      }
+      """
+    And the current account has 4 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "disk": 262144
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "disk": 1048576
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the disk "1048576"
+    And the first "license" should have a correct machine disk count
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license that has exceeded its disk limit (allow overage)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "ALWAYS_ALLOW_OVERAGE",
+        "maxMachines": 10,
+        "maxDisk": 1048576,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]"
+      }
+      """
+    And the current account has 3 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "disk": 262144
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "disk": 524288
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the disk "524288"
+    And the first "license" should have a correct machine disk count
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine for a floating license that is under its disk overage limit (allow 2x overage)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      {
+        "overageStrategy": "ALLOW_2X_OVERAGE",
+        "maxMachines": 10,
+        "maxDisk": 1048576,
+        "floating": true,
+        "strict": true
+      }
+      """
+    And the current account has 1 "license"
+    And the first "license" has the following attributes:
+      """
+      {
+        "policyId": "$policies[0]"
+      }
+      """
+    And the current account has 7 "machines"
+    And all "machines" have the following attributes:
+      """
+      {
+        "licenseId": "$licenses[0]",
+        "disk": 262144
+      }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "disk": 262144
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the disk "262144"
+    And the first "license" should have a correct machine disk count
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine with an invalid disk count
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "license"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "disk": -1
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "must be greater than or equal to 1",
+        "source": {
+          "pointer": "/data/attributes/disk"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a machine with a large disk count but policy has no maximum
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
+    And the current account has 1 "license"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "Pm:L2:UP:ti:9Z:eJ:Ts:4k:Zv:Gn:LJ:cv:sn:dW:hw",
+            "disk": 9223372036854775807
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "machine" with the disk "9223372036854775807"
+    And the first "license" should have a correct machine disk count
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   # Permissions
@@ -6322,7 +7324,10 @@ Feature: Create machine
       {
         "title": "Access denied",
         "detail": "Token authentication is not allowed by policy",
-        "code": "TOKEN_NOT_ALLOWED"
+        "code": "TOKEN_NOT_ALLOWED",
+        "links": {
+          "about": "https://keygen.sh/docs/api/authentication/#token-authentication"
+        }
       }
       """
 
@@ -6581,7 +7586,10 @@ Feature: Create machine
       {
         "title": "Access denied",
         "detail": "License key authentication is not allowed by policy",
-        "code": "LICENSE_NOT_ALLOWED"
+        "code": "LICENSE_NOT_ALLOWED",
+        "links": {
+          "about": "https://keygen.sh/docs/api/authentication/#license-authentication"
+        }
       }
       """
 
@@ -6685,7 +7693,10 @@ Feature: Create machine
       {
         "title": "Access denied",
         "detail": "Token authentication is not allowed by policy",
-        "code": "TOKEN_NOT_ALLOWED"
+        "code": "TOKEN_NOT_ALLOWED",
+        "links": {
+          "about": "https://keygen.sh/docs/api/authentication/#token-authentication"
+        }
       }
       """
 
@@ -6725,7 +7736,10 @@ Feature: Create machine
       {
         "title": "Access denied",
         "detail": "License key authentication is not allowed by policy",
-        "code": "LICENSE_NOT_ALLOWED"
+        "code": "LICENSE_NOT_ALLOWED",
+        "links": {
+          "about": "https://keygen.sh/docs/api/authentication/#license-authentication"
+        }
       }
       """
 
@@ -6769,7 +7783,7 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -6813,6 +7827,43 @@ Feature: Create machine
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
+
+  # product-specific webhook smoke tests
+  Scenario: License creates a machine and generates authorized webhooks for its product
+    Given the current account is "test1"
+    And the current account has 2 "products"
+    And the current account has 2 "webhook-endpoints" for each "product"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policy" for the last "product" with the following:
+      """
+      { "authenticationStrategy": "LICENSE" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And I am the last license of account "test1"
+    And I authenticate with my license key
+    When I send a POST request to "/accounts/test1/machines" with the following:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "attributes": {
+            "fingerprint": "57:1f:d2:13:38:54:08:c2:4f:0e:d5:a4:5d:4b:00:61"
+          },
+          "relationships": {
+            "license": {
+              "data": {
+                "type": "licenses",
+                "id": "$licenses[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job

@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 class ReleasePackagePolicy < ApplicationPolicy
-  skip_pre_check :verify_authenticated!
+  skip_pre_check :verify_authenticated!, only: %i[index? show?]
 
   scope_for :active_record_relation do |relation|
-    relation = relation.for_environment(environment, strict: environment.nil?) if
+    relation = relation.for_environment(environment) if
       relation.respond_to?(:for_environment)
 
     case bearer
@@ -32,14 +32,16 @@ class ReleasePackagePolicy < ApplicationPolicy
     case bearer
     in role: Role(:admin | :developer | :sales_agent | :support_agent | :read_only | :environment)
       allow!
-    in role: Role(:product) if record.all? { _1.product == bearer }
+    in role: Role(:product) if record.all? { it.product == bearer }
       allow!
-    in role: Role(:user) if record.all? { _1.product.open? || _1.product_id.in?(bearer.product_ids) }
+    in role: Role(:user) if record.all? { it.open? || it.licensed? && it.product_id.in?(bearer.product_ids) }
       allow!
-    in role: Role(:license) if record.all? { _1.product.open? || _1.product == bearer.product }
+    in role: Role(:license) if record.all? { it.open? || it.licensed? && it.product == bearer.product }
+      allow!
+    in nil if record.all?(&:open?)
       allow!
     else
-      record.all? { _1.product.open? }
+      deny!
     end
   end
 
@@ -54,12 +56,14 @@ class ReleasePackagePolicy < ApplicationPolicy
       allow!
     in role: Role(:product) if record.product == bearer
       allow!
-    in role: Role(:user) if record.product.open? || bearer.products.exists?(record.product_id)
+    in role: Role(:user) if record.open? || record.licensed? && bearer.products.exists?(record.product_id)
       allow!
-    in role: Role(:license) if record.product.open? || record.product == bearer.product
+    in role: Role(:license) if record.open? || record.licensed? && record.product == bearer.product
+      allow!
+    in nil if record.open?
       allow!
     else
-      record.product.open?
+      deny!
     end
   end
 

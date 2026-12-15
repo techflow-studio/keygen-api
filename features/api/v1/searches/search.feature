@@ -18,16 +18,24 @@ Feature: Search
     Then the response status should be "403"
 
   Scenario: Admin performs a search using the AND operator
-    Given I am an admin of account "test1"
+    Given I am an admin of account "test1" with the following attributes:
+      """
+      { "firstName": "Paul", "lastName": "Atreides" }
+      """
     And the current account is "test1"
-    And the current account has 10 "users"
-    And "users" 0...5 have the following attributes:
+    And the current account has 9 "users"
+    # NB(ezekg) +1 for default admin user
+    And "users" 1..3 have the following attributes:
       """
       { "firstName": "John", "lastName": "Doe" }
       """
-    And "users" 5...10 have the following attributes:
+    And "users" 4..6 have the following attributes:
       """
       { "firstName": "Jane", "lastName": "Doe" }
+      """
+    And "users" 7..9 have the following attributes:
+      """
+      { "firstName": "Jack", "lastName": "Sparrow" }
       """
     And I use an authentication token
     When I send a POST request to "/accounts/test1/search" with the following:
@@ -44,22 +52,30 @@ Feature: Search
       }
       """
     Then the response status should be "200"
-    And the response body should be an array with 5 "users"
+    And the response body should be an array with 3 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
-  Scenario: Admin performs a search using the OR operator
-    Given I am an admin of account "test1"
+  Scenario: Admin performs a search on users using the OR operator
+    Given I am an admin of account "test1" with the following attributes:
+      """
+      { "firstName": "Paul", "lastName": "Atreides" }
+      """
     And the current account is "test1"
-    And the current account has 10 "users"
-    And "users" 0...5 have the following attributes:
+    And the current account has 9 "users"
+    # NB(ezekg) +1 for default admin user
+    And "users" 1..3 have the following attributes:
       """
       { "firstName": "John", "lastName": "Doe" }
       """
-    And "users" 5...10 have the following attributes:
+    And "users" 4..6 have the following attributes:
       """
       { "firstName": "Jane", "lastName": "Doe" }
+      """
+    And "users" 7..9 have the following attributes:
+      """
+      { "firstName": "Jack", "lastName": "Sparrow" }
       """
     And I use an authentication token
     When I send a POST request to "/accounts/test1/search" with the following:
@@ -76,9 +92,34 @@ Feature: Search
       }
       """
     Then the response status should be "200"
-    And the response body should be an array with 10 "users"
+    And the response body should be an array with 6 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search on licenses using the OR operator
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 3 "users"
+    And the current account has 1 "license" for each "user" through "owner"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "licenses",
+          "op": "OR",
+          "query": {
+            "name": "$users[2].email",
+            "user": "$users[2].email"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "licenses"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type
@@ -108,7 +149,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 9 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type without user.read permissions
@@ -142,7 +183,7 @@ Feature: Search
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type using pagination
@@ -180,7 +221,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the role relationship
@@ -202,7 +243,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search with a query that is too small
@@ -233,7 +274,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search with a metadata query that is too small
@@ -266,7 +307,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by an unsearchable type "accounts"
@@ -297,7 +338,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by an unsearchable type "tokens"
@@ -328,7 +369,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by an unknown type
@@ -359,7 +400,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by an unknown attribute
@@ -390,7 +431,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the first and last name attributes
@@ -420,7 +461,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the full name attribute
@@ -449,7 +490,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the first name attribute that is misspelled
@@ -477,7 +518,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the last name attribute
@@ -520,7 +561,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 3 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the email attribute
@@ -542,7 +583,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the email attribute using domain name
@@ -582,7 +623,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the email attribute using domain name without TLD
@@ -622,7 +663,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 3 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the email attribute using local part
@@ -662,7 +703,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 3 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on email attribute containing a dot
@@ -688,7 +729,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the metadata attribute using an exact query
@@ -718,7 +759,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the metadata attribute using an array of terms
@@ -757,7 +798,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on the metadata attribute using a snakecased metadata key
@@ -787,7 +828,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "license"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the metadata attribute using a nested query that doesn't match
@@ -817,7 +858,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by user type on the metadata attribute using a nested query that loosely matches
@@ -849,7 +890,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on a metadata object attribute (full)
@@ -885,7 +926,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "license"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on a metadata object attribute (partial)
@@ -918,7 +959,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "license"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on a metadata array attribute (full)
@@ -948,7 +989,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "license"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on a metadata array attribute (partial)
@@ -978,7 +1019,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "license"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on the key attribute
@@ -1006,7 +1047,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "license"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on a large key attribute
@@ -1034,7 +1075,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type using a partial ID
@@ -1062,7 +1103,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "license"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on the key attribute using a partial key
@@ -1090,7 +1131,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin attempts to perform a search by license type on the key attribute for another account
@@ -1118,7 +1159,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on the name attribute
@@ -1146,7 +1187,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "license"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on the policy relationship by ID
@@ -1187,7 +1228,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 2 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on the policy relationship by name
@@ -1234,7 +1275,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 2 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on the user relationship by ID
@@ -1258,7 +1299,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 7 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by license type on the user relationship by email
@@ -1282,7 +1323,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 5 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by policy type on the product relationship by ID
@@ -1311,7 +1352,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "policy"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by policy type on the product relationship by name
@@ -1358,7 +1399,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 2 "policies"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by release type on the product relationship by name
@@ -1405,7 +1446,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 2 "releases"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by machine type on the license relationship by ID
@@ -1434,7 +1475,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 5 "machines"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by machine type on the policy relationship by ID
@@ -1459,7 +1500,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 4 "machines"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by machine type on the fingerprint attribute
@@ -1481,7 +1522,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by machine type on the user relationship by email
@@ -1523,7 +1564,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 2 "machines"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by machine type on the name attribute using an exact match
@@ -1558,7 +1599,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by machine type on the name attribute using a suffix
@@ -1593,23 +1634,24 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 10 "machine"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on ID (full)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 100 "request-logs"
-    And the first "request-log" has the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 1 "request-log" with the following attributes:
       """
       { "id": "3307d9b3-59c8-4a78-b2e3-4cf95232a904" }
       """
-    And the second "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
       { "id": "3307d9b3-49f6-42df-ad1a-ac2ba1b0ae1b" }
       """
-    And the third "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
       { "id": "3307d9b3-da36-4a92-863d-68880c4cfea1" }
       """
@@ -1628,23 +1670,24 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "request-log"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on ID (partial)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 100 "request-logs"
-    And the first "request-log" has the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 1 "request-log" with the following attributes:
       """
       { "id": "3307d9b3-59c8-4a78-b2e3-4cf95232a904" }
       """
-    And the second "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
       { "id": "3307d9b3-49f6-42df-ad1a-ac2ba1b0ae1b" }
       """
-    And the third "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
       { "id": "3307d9b3-da36-4a92-863d-68880c4cfea1" }
       """
@@ -1663,15 +1706,16 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 3 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on the url attribute (full)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 100 "request-logs"
-    And 9 "request-logs" have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 9 "request-logs" with the following attributes:
       """
       {
         "url": "/v1/accounts/test1/licenses/actions/validate-key",
@@ -1693,15 +1737,16 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 9 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on the url attribute (partial)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 25 "request-logs"
-    And 3 "request-logs" have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 3 "request-logs" with the following attributes:
       """
       {
         "url": "/v1/accounts/test1/licenses/actions/validate-key",
@@ -1723,25 +1768,22 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 3 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on the IP attribute (full, IPv4)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 100 "request-logs"
-    And "request-logs" 0...4 have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 4 "request-logs" with the following attributes:
       """
-      {
-        "ip": "192.168.1.1"
-      }
+      { "ip": "192.168.1.1" }
       """
-    And "request-logs" 4...10 have the following attributes:
+    And the current account has 6 "request-logs" with the following attributes:
       """
-      {
-        "ip": "192.168.0.1"
-      }
+      { "ip": "192.168.0.1" }
       """
     And I use an authentication token
     When I send a POST request to "/accounts/test1/search" with the following:
@@ -1758,25 +1800,22 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 4 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on the IP attribute (partial, IPv4)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 100 "request-logs"
-    And "request-logs" 0...4 have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 4 "request-logs" with the following attributes:
       """
-      {
-        "ip": "192.168.1.1"
-      }
+      { "ip": "192.168.1.1" }
       """
-    And "request-logs" 4...10 have the following attributes:
+    And the current account has 6 "request-logs" with the following attributes:
       """
-      {
-        "ip": "192.168.0.1"
-      }
+      { "ip": "192.168.0.1" }
       """
     And I use an authentication token
     When I send a POST request to "/accounts/test1/search" with the following:
@@ -1793,25 +1832,22 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 10 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on the IP attribute (full, IPv6)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 100 "request-logs"
-    And "request-logs" 0...2 have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 2 "request-logs" with the following attributes:
       """
-      {
-        "ip": "2600:1700:3e90:a450:89df:f64:4791:6a55"
-      }
+      { "ip": "2600:1700:3e90:a450:89df:f64:4791:6a55" }
       """
-    And "request-logs" 2...10 have the following attributes:
+    And the current account has 8 "request-logs" with the following attributes:
       """
-      {
-        "ip": "2600:1700:3e90:a450:89df:f91:7211:5c81"
-      }
+      { "ip": "2600:1700:3e90:a450:89df:f91:7211:5c81" }
       """
     And I use an authentication token
     When I send a POST request to "/accounts/test1/search" with the following:
@@ -1828,25 +1864,22 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 2 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on the IP attribute (partial, IPv6)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 100 "request-logs"
-    And "request-logs" 0...7 have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 2 "request-logs" with the following attributes:
       """
-      {
-        "ip": "2600:1700:3e90:a450:89df:f64:4791:6a55"
-      }
+      { "ip": "2600:1700:3e90:a450:89df:f64:4791:6a55" }
       """
-    And "request-logs" 7...10 have the following attributes:
+    And the current account has 8 "request-logs" with the following attributes:
       """
-      {
-        "ip": "2600:1700:3e90:a450:89df:f91:7211:5c81"
-      }
+      { "ip": "2600:1700:3e90:a450:89df:f91:7211:5c81" }
       """
     And I use an authentication token
     When I send a POST request to "/accounts/test1/search" with the following:
@@ -1863,15 +1896,16 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 10 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on resource (full)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 25 "request-logs"
-    And 8 "request-logs" have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 8 "request-logs" with the following attributes:
       """
       {
         "resourceId": "671b5c1e-df06-4479-b8b0-94303149a660",
@@ -1893,15 +1927,16 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 8 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on resource (partial)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 25 "request-logs"
-    And 8 "request-logs" have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 8 "request-logs" with the following attributes:
       """
       {
         "resourceId": "671b5c1e-df06-4479-b8b0-94303149a660",
@@ -1923,15 +1958,16 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 8 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on resource ID (full)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 25 "request-logs"
-    And 8 "request-logs" have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 8 "request-logs" with the following attributes:
       """
       {
         "resourceId": "671b5c1e-df06-4479-b8b0-94303149a660",
@@ -1953,15 +1989,16 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 8 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on resource ID (partial)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 25 "request-logs"
-    And 8 "request-logs" have the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 8 "request-logs" with the following attributes:
       """
       {
         "resourceId": "671b5c1e-df06-4479-b8b0-94303149a660",
@@ -1983,15 +2020,16 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 8 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on requestor (full)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 29 "request-logs"
-    And the first "request-log" has the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 1 "request-log" with the following attributes:
       """
       {
         "requestorId": "a499bb93-9902-4b52-8a04-76944ad7f660",
@@ -2013,29 +2051,30 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "request-log"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on requestor (partial)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 29 "request-logs"
-    And the first "request-log" has the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 1 "request-log" with the following attributes:
       """
       {
         "requestorId": "a499bb93-9902-4b52-8a04-76944ad7f660",
         "requestorType": "User"
       }
       """
-    And the second "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
       {
         "requestorId": "a499bb93-5e1f-4937-9052-a934314c9671",
         "requestorType": "User"
       }
       """
-    And the third "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
       {
         "requestorId": "a499bb93-52a7-4dc6-b32a-17ae6f89477b",
@@ -2057,15 +2096,16 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 3 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on requestor ID (full)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 29 "request-logs"
-    And the first "request-log" has the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 1 "request-log" with the following attributes:
       """
       {
         "requestorId": "a499bb93-9902-4b52-8a04-76944ad7f660",
@@ -2087,15 +2127,16 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "request-log"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on requestor ID (partial)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 29 "request-logs"
-    And the first "request-log" has the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 1 "request-log" with the following attributes:
       """
       {
         "requestorId": "a499bb93-9902-4b52-8a04-76944ad7f660",
@@ -2117,29 +2158,30 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "request-log"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on requestor ID and type
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 29 "request-logs"
-    And the first "request-log" has the following attributes:
+    And the current account has 10 "request-logs"
+    And the current account has 1 "request-log" with the following attributes:
       """
       {
         "requestorId": "a499bb93-9902-4b52-8a04-76944ad7f660",
         "requestorType": "User"
       }
       """
-    And the second "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
       {
         "requestorId": "a499bb93-9902-4b52-8a04-76944ad7f660",
         "requestorType": "User"
       }
       """
-    And the third "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
       {
         "requestorId": "a499bb93-9902-4b52-8a04-76944ad7f660",
@@ -2162,41 +2204,49 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 1 "request-log"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @clickhouse
   Scenario: Admin performs a search by request log type on multiple attributes
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "user"
-    And the current account has 5 "request-logs"
-    And all "request-logs" have the following attributes:
+    And the current account has 2 "request-logs" with the following attributes:
       """
       {
         "url": "/v1/accounts/test1/licenses/actions/validate-key",
         "method": "POST",
-        "status": 200
+        "status": 200,
+        "ip": "192.168.1.1"
       }
       """
-    And the first "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
-      { "ip": "192.168.1.1" }
+      {
+        "url": "/v1/accounts/test1/licenses/actions/validate-key",
+        "method": "POST",
+        "status": 400,
+        "ip": "192.168.1.1"
+      }
       """
-    And the second "request-log" has the following attributes:
+    And the current account has 2 "request-logs" with the following attributes:
       """
-      { "ip": "192.168.1.1", "status": 400 }
+      {
+        "url": "/v1/accounts/test1/licenses/actions/validate-key",
+        "method": "POST",
+        "status": 200,
+        "ip": "192.168.0.1"
+      }
       """
-    And the third "request-log" has the following attributes:
+    And the current account has 1 "request-log" with the following attributes:
       """
-      { "ip": "192.168.0.1" }
-      """
-    And the fourth "request-log" has the following attributes:
-      """
-      { "ip": "192.168.0.1" }
-      """
-    And the fifth "request-log" has the following attributes:
-      """
-      { "ip": "192.168.1.1" }
+      {
+        "url": "/v1/accounts/test1/licenses/actions/validate-key",
+        "method": "POST",
+        "status": 200,
+        "ip": "192.168.0.0"
+      }
       """
     And I use an authentication token
     When I send a POST request to "/accounts/test1/search" with the following:
@@ -2216,7 +2266,516 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 2 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by package type on ID (full)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "packages"
+    And the first "package" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "packages",
+          "query": {
+            "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "package"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by package type on ID (partial)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "packages"
+    And the first "package" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "packages",
+          "query": {
+            "id": "e1fbdc0e"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "package"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by package type on key
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "packages"
+    And the first "package" has the following attributes:
+      """
+      { "key": "acme-cli" }
+      """
+    And the second "package" has the following attributes:
+      """
+      { "key": "foo-cli" }
+      """
+    And the third "package" has the following attributes:
+      """
+      { "key": "acme-app" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "packages",
+          "query": {
+            "key": "acme"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 2 "packages"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by package type on name
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "packages"
+    And the first "package" has the following attributes:
+      """
+      { "name": "ACME CLI" }
+      """
+    And the second "package" has the following attributes:
+      """
+      { "name": "Foo CLI" }
+      """
+    And the third "package" has the following attributes:
+      """
+      { "name": "ACME App" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "packages",
+          "query": {
+            "name": "ACME"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 2 "packages"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by artifact type on ID (full)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "release"
+    And the current account has 5 "artifacts" for the last "release"
+    And the first "artifact" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "artifacts",
+          "query": {
+            "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "artifact"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by artifact type on ID (partial)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "release"
+    And the current account has 5 "artifacts" for the last "release"
+    And the first "artifact" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "artifacts",
+          "query": {
+            "id": "e1fbdc0e"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "artifact"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by artifact type on filename
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "release"
+    And the current account has 5 "artifacts" for the last "release"
+    And the first "artifact" has the following attributes:
+      """
+      { "filename": "acme-1.0.0.zip" }
+      """
+    And the second "artifact" has the following attributes:
+      """
+      { "filename": "foo-1.0.0.zip" }
+      """
+    And the third "artifact" has the following attributes:
+      """
+      { "filename": "acme-1.0.0.tar.gz" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "artifacts",
+          "query": {
+            "filename": "acme"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 2 "artifacts"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by arch type on ID (full)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "arches"
+    And the first "arch" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And the current account has 1 "artifact" for each "arch"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "arches",
+          "query": {
+            "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "arch"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by arch type on ID (partial)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "arches"
+    And the first "arch" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And the current account has 1 "artifact" for each "arch"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "arches",
+          "query": {
+            "id": "e1fbdc0e"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "arch"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by arch type on key
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "arches"
+    And the current account has 1 "artifact" for each "arch"
+    And the first "arch" has the following attributes:
+      """
+      { "key": "acme-1" }
+      """
+    And the second "arch" has the following attributes:
+      """
+      { "key": "foo-1" }
+      """
+    And the third "arch" has the following attributes:
+      """
+      { "key": "acme-2" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "arches",
+          "query": {
+            "key": "acme"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 2 "arches"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by arch type on name
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "arches"
+    And the current account has 1 "artifact" for each "arch"
+    And the first "arch" has the following attributes:
+      """
+      { "name": "ACME 1" }
+      """
+    And the second "arch" has the following attributes:
+      """
+      { "name": "Foo 1" }
+      """
+    And the third "arch" has the following attributes:
+      """
+      { "name": "ACME 2" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "arches",
+          "query": {
+            "name": "ACME"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 2 "arches"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by platform type on ID (full)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 3 "platforms"
+    And the first "platform" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And the current account has 1 "artifact" for each "platform"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "platforms",
+          "query": {
+            "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "platform"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by platform type on ID (partial)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 3 "platforms"
+    And the first "platform" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And the current account has 1 "artifact" for each "platform"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "platforms",
+          "query": {
+            "id": "e1fbdc0e"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "platform"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by platform type on key
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 3 "platforms"
+    And the current account has 1 "artifact" for each "platform"
+    And the first "platform" has the following attributes:
+      """
+      { "key": "acme-1" }
+      """
+    And the second "platform" has the following attributes:
+      """
+      { "key": "foo-1" }
+      """
+    And the third "platform" has the following attributes:
+      """
+      { "key": "acme-2" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "platforms",
+          "query": {
+            "key": "acme"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 2 "platforms"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by platform type on name
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 3 "platforms"
+    And the current account has 1 "artifact" for each "platform"
+    And the first "platform" has the following attributes:
+      """
+      { "name": "ACME 1" }
+      """
+    And the second "platform" has the following attributes:
+      """
+      { "name": "Foo 1" }
+      """
+    And the third "platform" has the following attributes:
+      """
+      { "name": "ACME 2" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "platforms",
+          "query": {
+            "name": "ACME"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 2 "platforms"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by group type on ID (full)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "groups"
+    And the first "group" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "groups",
+          "query": {
+            "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "group"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  Scenario: Admin performs a search by group type on ID (partial)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "groups"
+    And the first "group" has the following attributes:
+      """
+      { "id": "e1fbdc0e-ff25-490b-a92f-93880a21723b" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "groups",
+          "query": {
+            "id": "e1fbdc0e"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 1 "group"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search by group type on name
@@ -2258,7 +2817,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 3 "groups"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search with an empty query
@@ -2287,7 +2846,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search with a empty value
@@ -2323,7 +2882,7 @@ Feature: Search
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin performs a search with a nil value
@@ -2349,7 +2908,7 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 0 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   @ee
@@ -2371,7 +2930,7 @@ Feature: Search
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Product performs a search
@@ -2392,7 +2951,7 @@ Feature: Search
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: User performs a search
@@ -2413,7 +2972,7 @@ Feature: Search
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: License performs a search
@@ -2434,7 +2993,7 @@ Feature: Search
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Anonymous performs a search
@@ -2452,9 +3011,34 @@ Feature: Search
       """
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
+  @ce
+  Scenario: Admin attempts to perform an SQL injection
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "user"
+    And the current account has 1 "license"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/search" with the following:
+      """
+      {
+        "meta": {
+          "type": "licenses",
+          "query": {
+            "name": "'; select pg_terminate_backend(pg_backend_pid()); --"
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be an array with 0 "licenses"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 0 "request-log" jobs
+
+  @ee @clickhouse
   Scenario: Admin attempts to perform an SQL injection
     Given I am an admin of account "test1"
     And the current account is "test1"
@@ -2475,5 +3059,5 @@ Feature: Search
     Then the response status should be "200"
     And the response body should be an array with 0 "request-logs"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs

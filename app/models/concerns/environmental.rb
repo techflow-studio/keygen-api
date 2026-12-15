@@ -27,7 +27,7 @@ module Environmental
     # the global environment will include resources from all environments. To
     # scope to a specific environment without others bleeding into the
     # results, enable :strict mode.
-    scope :for_environment, -> environment, strict: false {
+    scope :for_environment, -> environment, strict: environment.nil? {
       environment = case environment
                     in String => code unless code in UUID_RE
                       return none # We do not currently support filtering via environment codes.
@@ -61,22 +61,30 @@ module Environmental
     #
     # Use :default to automatically configure a default environment for the model.
     # Accepts a proc that resolves into an Environment or environment ID.
-    def has_environment(default: nil)
-      belongs_to :environment,
-        optional: true
+    #
+    # Use :skip_verify_associations to skip asserting environment compatibility
+    # for particular associations that are allowed to be e.g. cross-env.
+    def has_environment(default: nil, skip_verify_associations: nil, **kwargs)
+      belongs_to :environment, optional: true, **kwargs
 
       tracks_attributes :environment_id,
                         :environment
 
       # Hook into both initialization and validation to ensure the current environment
       # is applied to new records (given no :environment was provided).
-      after_initialize -> { self.environment_id ||= Current.environment&.id },
+      #
+      # We're not using belongs_to(default:) because it only adds a before_validation
+      # callback, but we want to also do it after_initialize because new children
+      # may rely on the environment being set on their parent.
+      #
+      # This is only applicable in EE, since current env is always nil in CE.
+      after_initialize -> { self.environment ||= Current.environment },
         unless: -> { environment_id_attribute_assigned? || environment_attribute_assigned? },
-        if: -> { new_record? && environment.nil? }
+        if: -> { Keygen.ee? && new_record? && environment.nil? }
 
-      before_validation -> { self.environment_id ||= Current.environment&.id },
+      before_validation -> { self.environment ||= Current.environment },
         unless: -> { environment_id_attribute_assigned? || environment_attribute_assigned? },
-        if: -> { new_record? && environment.nil? },
+        if: -> { Keygen.ee? && new_record? && environment.nil? },
         on: %i[create]
 
       # Validate the association only if we've been given an environment (because it's optional).
@@ -96,7 +104,7 @@ module Environmental
       end
 
       unless default.nil?
-        # NOTE(ezekg) These default hooks are in addition to the default hooks above.
+        # NOTE(ezekg) These default hooks are in addition to the current hooks above.
         fn = -> {
           value = case default.arity
                   when 1
@@ -107,23 +115,25 @@ module Environmental
                     raise ArgumentError, 'expected proc with 0..1 arguments'
                   end
 
-          self.environment_id ||= case value
-                                  in Environment => env
-                                    env.id
-                                  in String => id
-                                    id
-                                  in nil
-                                    nil
-                                  end
+          case value
+          in Environment => environment
+            self.environment ||= environment # NB(ezekg) could be an unpersisted record
+          in String => id
+            self.environment_id ||= id
+          in nil
+            # leave as-is
+          end
         }
 
         # Again, we want to make absolutely sure our default is applied.
+        #
+        # These are skipped in CE since it only supports the nil env.
         after_initialize unless: -> { environment_id_attribute_assigned? || environment_attribute_assigned? },
-          if: -> { new_record? && environment.nil? },
+          if: -> { Keygen.ee? && new_record? && environment.nil? },
           &fn
 
         before_validation unless: -> { environment_id_attribute_assigned? || environment_attribute_assigned? },
-          if: -> { new_record? && environment.nil? },
+          if: -> { Keygen.ee? && new_record? && environment.nil? },
           on: %i[create],
           &fn
       end
@@ -131,13 +141,16 @@ module Environmental
       # We also want to assert that the model's current environment is compatible
       # with all of its :belongs_to associations that are environmental.
       unless (reflections = reflect_on_all_associations(:belongs_to)).empty?
-        reflections.reject { _1.name == :environment }
+        reflections.reject { it.name == :environment }
                    .each do |reflection|
           # Assert that we're either dealing with a polymorphic association (and in that case
           # we'll perform the environment assert later during validation), or we want to
           # assert the :belongs_to has an :environment association to assert against.
           next unless
             (reflection.options in polymorphic: true) || reflection.klass < Environmental
+
+          next if
+            skip_verify_associations&.include?(reflection.name)
 
           # Perform asserts on create and update.
           validate on: %i[create update] do
@@ -160,7 +173,10 @@ module Environmental
               when environment.nil?
                 association.environment_id.nil?
               when environment.isolated?
-                association.environment_id == environment_id
+                association.environment_id == environment_id || (
+                  # NB(ezekg) allow global admins to escape environment isolation
+                  association in User(role: Role(:admin), environment_id: nil)
+                )
               when environment.shared?
                 association.environment_id == environment_id || association.environment_id.nil?
               end

@@ -10,7 +10,7 @@ describe ReleasePackage, type: :model do
   it_behaves_like :environmental
   it_behaves_like :accountable
 
-  describe '#environment=' do
+  describe '#environment=', only: :ee do
     context 'on create' do
       it 'should apply default environment matching product' do
         environment = create(:environment, account:)
@@ -50,5 +50,17 @@ describe ReleasePackage, type: :model do
         expect { package.update!(product: create(:product, account:, environment: nil)) }.to raise_error ActiveRecord::RecordInvalid
       end
     end
+  end
+
+  it 'should normalize key for pypi package' do
+    package = create(:package, :pypi, key: 'a_test.key', product:, account:)
+
+    expect(package.key).to eq 'a-test-key'
+  end
+
+  it 'should not normalize key for package' do
+    package = create(:package, key: 'a_test.key', product:, account:)
+
+    expect(package.key).to eq 'a_test.key'
   end
 end

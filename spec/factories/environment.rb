@@ -4,7 +4,7 @@ FactoryBot.define do
   factory :environment do
     # Prevent duplicates due to recurring environment codes. Attempting
     # to insert duplicate codes would fail, and this prevents that.
-    initialize_with { Environment.find_by(code:) || new(**attributes.reject { NIL_ACCOUNT == _2 }) }
+    initialize_with { Environment.find_by(account:, code:) || new(**attributes.reject { NIL_ACCOUNT == _2 }) }
 
     account { NIL_ACCOUNT }
 
@@ -20,17 +20,6 @@ FactoryBot.define do
     trait :shared do
       isolation_strategy { 'SHARED' }
       code               { 'shared' }
-    end
-
-    # Add an admin to isolated environments (at least 1 is required).
-    after :build do |environment|
-      next unless
-        environment.isolated?
-
-      next if
-        environment.users.any?
-
-      environment.users << build(:admin, account: environment.account, environment:)
     end
   end
 end

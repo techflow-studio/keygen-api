@@ -30,10 +30,12 @@ class MachineFilePolicy < ApplicationPolicy
 
     perms << 'entitlement.read' if record.includes.include?('license.entitlements')
     perms << 'user.read'        if record.includes.include?('license.owner')
+    perms << 'user.read'        if record.includes.include?('license.users')
     perms << 'product.read'     if record.includes.include?('license.product')
     perms << 'policy.read'      if record.includes.include?('license.policy')
     perms << 'environment.read' if record.includes.include?('environment')
     perms << 'license.read'     if record.includes.include?('license')
+    perms << 'user.read'        if record.includes.include?('owner')
     perms << 'component.read'   if record.includes.include?('components')
     perms << 'group.read'       if record.includes.include?('group')
 

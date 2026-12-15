@@ -1,12 +1,16 @@
 # frozen_string_literal: true
 
 class ApplicationController < ActionController::API
+  include ReadYourOwnWrites::Controller
   include Rendering::JSON
   include CurrentRequestAttributes
   include DefaultUrlOptions
   include RateLimiting
   include TypedParams::Controller
   include ActionPolicy::Controller
+  include Authentication
+  include Authorization
+  include Cookies
 
   # NOTE(ezekg) The remaining concerns use around_action, so the order
   #             here is very explicit.
@@ -22,8 +26,19 @@ class ApplicationController < ActionController::API
   # 3. Responses are signed after migrations and errors.
   include SignatureHeaders
 
-  # 4. Migrations are run after errors have been caught.
+  # 4a. Migrations are run after errors have been caught.
   include RequestMigrations::Controller::Migrations
+
+  # 4b. Rescue invalid versions outside of below error handler via around action.
+  rescue_from RequestMigrations::UnsupportedVersionError, with: -> {
+    render_bad_request(
+      detail: 'unsupported API version requested',
+      code: 'INVALID_API_VERSION',
+      links: {
+        about: 'https://keygen.sh/docs/api/versioning/',
+      },
+    )
+  }
 
   # NOTE(ezekg) We're using an around_action here so that our request
   #             logger concern can log the resulting response body.
@@ -40,12 +55,14 @@ class ApplicationController < ActionController::API
   attr_accessor :current_http_token
   attr_accessor :current_account
   attr_accessor :current_environment
+  attr_accessor :current_session
   attr_accessor :current_bearer
   attr_accessor :current_token
 
   # Action policy authz contexts
   authorize :account,     through: :current_account
   authorize :environment, through: :current_environment
+  authorize :session,     through: :current_session
   authorize :bearer,      through: :current_bearer
   authorize :token,       through: :current_token
 
@@ -74,192 +91,270 @@ class ApplicationController < ActionController::API
   def authorization_context = build_authorization_context
 
   def render_meta(meta)
-    render json: { meta: meta.deep_transform_keys { _1.to_s.camelize :lower } }
+    render json: { meta: meta.deep_transform_keys { it.to_s.camelize :lower } }
   end
 
   def render_no_content(**kwargs)
     render status: :no_content
   end
 
-  def render_forbidden(**kwargs)
+  def render_forbidden(*errors, **error)
     skip_verify_authorized!
+
+    # expire session cookies on certain terminal authz error codes
+    if error in code: 'SESSION_NOT_ALLOWED' | 'USER_BANNED'
+      unset_session_cookies(current_session)
+      unset_session_cookie(
+        session_cookie_name_for(current_environment),
+      )
+    end
 
     respond_to do |format|
       format.any {
         render status: :forbidden, json: {
           meta: { id: request.request_id },
-          errors: [{
+          errors: errors.presence || [{
             title: 'Access denied',
             detail: 'You do not have permission to complete the request',
-            **kwargs,
+            **error,
           }],
         }
       }
       format.html {
         render html: 'Forbidden', status: :forbidden
       }
+      format.text {
+        head :forbidden
+      }
     end
   end
 
-  def render_unauthorized(**kwargs)
+  def render_unauthorized(*errors, **error)
     skip_verify_authorized!
 
-    self.headers['WWW-Authenticate'] = %(Bearer realm="keygen")
+    # FIXME(ezekg) docker wants to do a jwt token dance unless we stick to a basic
+    #              auth scheme (which is fine since our basic auth scheme only
+    #              supports license keys and tokens, not passwords!)
+    default_challenge_scheme = oci? ? 'Basic' : 'Bearer'
+
+    challenge_scheme = authentication_scheme&.capitalize || default_challenge_scheme
+    challenge_realm  = 'keygen'
+    challenge        = %(#{challenge_scheme} realm="#{challenge_realm}")
+
+    response.headers['WWW-Authenticate'] = challenge
+
+    # expire session cookies on invalid authn
+    unset_session_cookies(current_session)
+    unset_session_cookie(
+      session_cookie_name_for(current_environment),
+    )
 
     respond_to do |format|
       format.any {
         render status: :unauthorized, json: {
           meta: { id: request.request_id },
-          errors: [{
+          errors: errors.presence || [{
             title: 'Unauthorized',
             detail: 'You must be authenticated to complete the request',
-            **kwargs,
+            **error,
           }],
         }
       }
       format.html {
         render html: 'Unauthorized', status: :unauthorized
       }
+      format.text {
+        head :unauthorized
+      }
     end
   end
 
-  def render_unprocessable_entity(**kwargs)
+  def render_unprocessable_entity(*errors, **error)
     skip_verify_authorized!
 
     respond_to do |format|
       format.any {
         render status: :unprocessable_entity, json: {
           meta: { id: request.request_id },
-          errors: [{
+          errors: errors.presence || [{
             title: 'Unprocessable entity',
             detail: 'The request could not be completed',
-            **kwargs,
+            **error,
           }],
         }
       }
       format.html {
         render html: 'Unprocessable Entity', status: :unprocessable_entity
       }
+      format.text {
+        head :unprocessable_entity
+      }
     end
   end
 
-  def render_not_found(**kwargs)
+  def render_not_found(*errors, **error)
     skip_verify_authorized!
 
     respond_to do |format|
       format.any {
         render status: :not_found, json: {
           meta: { id: request.request_id },
-          errors: [{
+          errors: errors.presence || [{
             title: 'Not found',
             detail: 'The requested endpoint was not found (check your HTTP method, Accept header, and URL path)',
             code: 'NOT_FOUND',
-            **kwargs,
+            **error,
           }],
         }
       }
       format.html {
         render html: 'Not Found', status: :not_found
       }
+      format.text {
+        head :not_found
+      }
     end
   end
 
-  def render_bad_request(**kwargs)
+  def render_bad_request(*errors, **error)
     skip_verify_authorized!
 
     respond_to do |format|
       format.any {
         render status: :bad_request, json: {
           meta: { id: request.request_id },
-          errors: [{
+          errors: errors.presence || [{
             title: 'Bad request',
             detail: 'The request could not be completed',
-            **kwargs,
+            **error,
           }],
         }
       }
       format.html {
         render html: 'Bad Request', status: :bad_request
       }
+      format.text {
+        head :bad_request
+      }
     end
   end
 
-  def render_conflict(**kwargs)
+  def render_conflict(*errors, **error)
     skip_verify_authorized!
 
     respond_to do |format|
       format.any {
         render status: :conflict, json: {
           meta: { id: request.request_id },
-          errors: [{
+          errors: errors.presence || [{
             title: 'Conflict',
             detail: 'The request could not be completed because of a conflict',
-            **kwargs,
+            **error,
           }],
         }
       }
       format.html {
         render html: 'Conflict', status: :conflict
       }
+      format.text {
+        head :conflict
+      }
     end
   end
 
-  def render_payment_required(**kwargs)
+  def render_payment_required(*errors, **error)
     skip_verify_authorized!
 
     respond_to do |format|
       format.any {
         render status: :payment_required, json: {
           meta: { id: request.request_id },
-          errors: [{
+          errors: errors.presence || [{
             title: 'Payment required',
             detail: 'The request could not be completed',
-            **kwargs,
+            **error,
           }],
         }
       }
       format.html {
         render html: 'Payment Required', status: :payment_required
       }
+      format.text {
+        head :payment_required
+      }
     end
   end
 
-  def render_internal_server_error(**kwargs)
+  def render_not_supported(*errors, **error)
     skip_verify_authorized!
+
+    response.headers['Allow'] = '' # we support nothing
+
+    respond_to do |format|
+      format.any {
+        render status: :method_not_allowed, json: {
+          meta: { id: request.request_id },
+          errors: errors.presence || [{
+            title: 'Not supported',
+            detail: 'The request could not be completed',
+            **error,
+          }],
+        }
+      }
+      format.html {
+        render html: 'Not Supported', status: :method_not_allowed
+      }
+      format.text {
+        head :method_not_allowed
+      }
+    end
+  end
+
+  def render_internal_server_error(*errors, **error)
+    skip_verify_authorized!
+
+    # capture last exception for debugging
+    request.set_header 'action_dispatch.exception', $!
 
     respond_to do |format|
       format.any {
         render status: :internal_server_error, json: {
           meta: { id: request.request_id },
-          errors: [{
+          errors: errors.presence || [{
             title: 'Internal server error',
             detail: 'Looks like something went wrong! Our engineers have been notified. If you continue to have problems, please contact support@keygen.sh.',
-            **kwargs,
+            **error,
           }],
         }
       }
       format.html {
         render html: 'Internal Server Error', status: :internal_server_error
       }
+      format.text {
+        head :internal_server_error
+      }
     end
   end
 
-  def render_service_unavailable(**kwargs)
+  def render_service_unavailable(*errors, **error)
     skip_verify_authorized!
 
     respond_to do |format|
       format.any {
         render status: :service_unavailable, json: {
           meta: { id: request.request_id },
-          errors: [{
+          errors: errors.presence || [{
             title: 'Service unavailable',
             detail: 'Our services are currently unavailable. Please see https://status.keygen.sh for our uptime status and contact support@keygen.sh with any questions.',
-            **kwargs,
+            **error,
           }],
         }
       }
       format.html {
         render html: 'Service Unavailable', status: :service_unavailable
+      }
+      format.text {
+        head :service_unavailable
       }
     end
   end
@@ -276,32 +371,38 @@ class ApplicationController < ActionController::API
       # some relationships are invisible, exposed as attributes.
       case error
       in source: { pointer: %r{^/data/relationships/users/(.*+)} } if resource in Account
-        error.pointer = "/data/relationships/admins/#{$1}"
+        error.source = { pointer: "/data/relationships/admins/#{$1}" }
       in source: { pointer: %r{^/data/attributes/permission_?ids$}i },
          code: /^PERMISSION_IDS_(.+)/
-        error.pointer = '/data/attributes/permissions'
-        error.code    = "PERMISSIONS_#{$1}"
+        error.source = { pointer: '/data/attributes/permissions' }
+        error.code   = "PERMISSIONS_#{$1}"
       in source: { pointer: %r{^/data/relationships/role/data/attributes/permission_?ids}i },
          code: /^ROLE_PERMISSION_IDS_(.+)/
-        error.pointer = '/data/attributes/permissions'
-        error.code    = "PERMISSIONS_#{$1}"
+        error.source = { pointer: '/data/attributes/permissions' }
+        error.code   = "PERMISSIONS_#{$1}"
+      in source: { pointer: %r{^/data/relationships/permissions}i }
+        error.source = { pointer: '/data/attributes/permissions' }
       in source: { pointer: %r{^/data/relationships/role} }
-        error.pointer = '/data/attributes/role'
+        error.source = { pointer: '/data/attributes/role' }
       in source: { pointer: %r{^/data/relationships/filetype} }
-        error.pointer = '/data/attributes/filetype'
+        error.source = { pointer: '/data/attributes/filetype' }
       in source: { pointer: %r{^/data/relationships/channel} }
-        error.pointer = '/data/attributes/channel'
+        error.source = { pointer: '/data/attributes/channel' }
       in source: { pointer: %r{^/data/relationships/platform} }
-        error.pointer = '/data/attributes/platform'
+        error.source = { pointer: '/data/attributes/platform' }
       in source: { pointer: %r{^/data/relationships/engine} }
-        error.pointer = '/data/attributes/engine'
+        error.source = { pointer: '/data/attributes/engine' }
       in source: { pointer: %r{^/data/relationships/arch} }
-        error.pointer = '/data/attributes/arch'
+        error.source = { pointer: '/data/attributes/arch' }
       in source: { pointer: %r{^/data/attributes/admins} }
-        error.pointer = '/data/relationships/admins'
+        error.source = { pointer: '/data/relationships/admins' }
+      in source: { pointer: %r{^/data/attributes/backdatedTo} },
+         code: /^BACKDATED_TO_(.+)/
+        error.source = { pointer: '/data/attributes/backdated' }
+        error.code   = "BACKDATED_#{$1}"
       in code: /^(?:LICENSE_)?USERS?_LIMIT_EXCEEDED$/ # normalize user limit errors
-        error.pointer = '/data/relationships/users'
-        error.code    = 'USER_LIMIT_EXCEEDED'
+        error.source = { pointer: '/data/relationships/users' }
+        error.code   = 'USER_LIMIT_EXCEEDED'
       in code: /ACCOUNT_NOT_ALLOWED$/ # private error
         errors.delete(error)
       else
@@ -351,7 +452,7 @@ class ApplicationController < ActionController::API
     end
 
     # Special cases where a certain limit has been met on the free tier
-    status = if errors.any? { _1.code == 'ACCOUNT_ALU_LIMIT_EXCEEDED' }
+    status = if errors.any? { it.code == 'ACCOUNT_ALU_LIMIT_EXCEEDED' }
                :payment_required
              else
                :unprocessable_entity
@@ -368,7 +469,7 @@ class ApplicationController < ActionController::API
   rescue TypedParams::UnpermittedParameterError,
          TypedParams::InvalidParameterError => e
     source = e.source == :query ? :parameter : :pointer
-    path   = e.source == :query ? e.path.to_s : e.path.to_json_pointer
+    path   = e.source == :query ? e.path.to_bracket_notation : e.path.to_json_pointer
 
     render_bad_request detail: e.message, source: { source => path }
   rescue Keygen::Error::BadRequestError,
@@ -385,6 +486,13 @@ class ApplicationController < ActionController::API
       e.code.present?
 
     render_bad_request(**kwargs)
+  rescue KeysetPagination::InvalidParameterError => e
+    render_bad_request(detail: e.message, source: { parameter: e.parameter })
+  rescue Keygen::Error::InvalidSingleSignOnError => e
+    Keygen.logger.warn { "[sso] error=#{e.class.inspect} code=#{e.code.inspect} message=#{e.message.inspect}" }
+
+    # we want to redirect to Portal to display the SSO error message in a helpful way
+    redirect_to portal_url('/sso/error', query: { code: e.code }), status: :see_other, allow_other_host: true
   rescue Keygen::Error::UnauthorizedError => e
     kwargs = { code: e.code }
 
@@ -394,29 +502,48 @@ class ApplicationController < ActionController::API
     kwargs[:source] = e.source if
       e.source.present?
 
-    # Add additional properties based on code
+    kwargs[:links] = e.links if
+      e.links.present?
+
+    # add additional properties based on code
     case e.code
     when 'LICENSE_NOT_ALLOWED',
          'LICENSE_INVALID'
-      kwargs[:links] = { about: 'https://keygen.sh/docs/api/authentication/#license-authentication' }
+      kwargs.deep_merge!(links: { about: docs_url(:authentication, anchor: 'license-authentication') })
     when 'TOKEN_NOT_ALLOWED',
-         'TOKEN_INVALID'
-      kwargs[:links] = { about: 'https://keygen.sh/docs/api/authentication/#token-authentication' }
+         'TOKEN_INVALID',
+         'TOKEN_FORMAT_INVALID'
+      kwargs.deep_merge!(links: { about: docs_url(:authentication, anchor: 'token-authentication') })
     when 'TOKEN_MISSING'
-      kwargs[:links] = { about: 'https://keygen.sh/docs/api/authentication/' }
+      kwargs.deep_merge!(links: { about: docs_url(:authentication) })
     end
 
     render_unauthorized(**kwargs)
   rescue Keygen::Error::ForbiddenError => e
-    if e.detail.present?
-      render_forbidden code: e.code, detail: e.detail
-    else
-      render_forbidden code: e.code
+    kwargs = { code: e.code }
+
+    kwargs[:detail] = e.detail if
+      e.detail.present?
+
+    kwargs[:source] = e.source if
+      e.source.present?
+
+    kwargs[:links] = e.links if
+      e.links.present?
+
+    # add additional properties based on code
+    case e.code
+    when 'LICENSE_NOT_ALLOWED'
+      kwargs.deep_merge!(links: { about: docs_url(:authentication, anchor: 'license-authentication') })
+    when 'TOKEN_NOT_ALLOWED'
+      kwargs.deep_merge!(links: { about: docs_url(:authentication, anchor: 'token-authentication') })
     end
+
+    render_forbidden(**kwargs)
   rescue Keygen::Error::NotFoundError,
          ActiveRecord::RecordNotFound => e
     if e.model.present?
-      resource = e.model.underscore.humanize(capitalize: false)
+      resource = e.model.constantize.model_name.singular.humanize(capitalize: false)
 
       if e.id.present?
         id = Array.wrap(e.id).first
@@ -438,21 +565,24 @@ class ApplicationController < ActionController::API
   rescue ActiveRecord::StatementInvalid => e
     # Bad encodings, Invalid UUIDs, non-base64'd creds, etc.
     case e.cause
-    when PG::InvalidTextRepresentation
+    in PG::InvalidTextRepresentation | PG::CharacterNotInRepertoire | PG::UntranslatableCharacter
       render_bad_request detail: 'The request could not be completed because it contains an invalid byte sequence (check encoding)', code: 'ENCODING_INVALID'
-    when PG::CharacterNotInRepertoire
+    in PG::Error if e.message in /incomplete multibyte character/ | /invalid multibyte character/
       render_bad_request detail: 'The request could not be completed because it contains an invalid byte sequence (check encoding)', code: 'ENCODING_INVALID'
-    when PG::UniqueViolation
+    in PG::UniqueViolation
+      Keygen.logger.warn { "[conflict] request_id=#{request.request_id} class=#{e.class} message=#{e.message}" }
+
       render_conflict
     else
       Keygen.logger.exception(e)
 
-      render_bad_request
+      render_internal_server_error
     end
   rescue PG::Error => e
     case e.message
-    when /incomplete multibyte character/
-      render_bad_request detail: 'The request could not be completed because it contains an invalid byte sequence (check encoding))', code: 'ENCODING_INVALID'
+    when /incomplete multibyte character/,
+         /invalid multibyte character/
+      render_bad_request detail: 'The request could not be completed because it contains an invalid byte sequence (check encoding)', code: 'ENCODING_INVALID'
     else
       Keygen.logger.exception(e)
 
@@ -461,7 +591,9 @@ class ApplicationController < ActionController::API
   rescue ActiveRecord::RecordNotSaved,
          ActiveRecord::RecordInvalid => e
     render_unprocessable_resource e.record
-  rescue ActiveRecord::RecordNotUnique
+  rescue ActiveRecord::RecordNotUnique => e
+    Keygen.logger.warn { "[conflict] request_id=#{request.request_id} class=#{e.class} message=#{e.message}" }
+
     render_conflict # Race condition on unique index
   rescue ActiveRecord::NestedAttributes::TooManyRecords
     render_unprocessable_entity detail: 'too many records'
@@ -471,7 +603,8 @@ class ApplicationController < ActionController::API
          ArgumentError => e
     case e.message
     when /invalid byte sequence in UTF-8/,
-         /incomplete multibyte character/
+         /incomplete multibyte character/,
+         /invalid multibyte character/
       render_bad_request detail: 'The request could not be completed because it contains an invalid byte sequence (check encoding)', code: 'ENCODING_INVALID'
     when /string contains null byte/
       render_bad_request detail: 'The request could not be completed because it contains an unexpected null byte (check encoding)', code: 'ENCODING_INVALID'
@@ -499,10 +632,10 @@ class ApplicationController < ActionController::API
             Keygen.logger.warn { "[action_policy] policy=#{policy} symbol=#{symbol}" }
           end
         in [String, *]
-          rules.each { accum << _1 }
+          rules.each { accum << it }
         in [Hash, *]
           rules.each do |rule|
-            rule.values.each { accum << _1 }
+            rule.values.each { accum << it }
           end
         end
       end
@@ -520,15 +653,9 @@ class ApplicationController < ActionController::API
              end
 
     render_forbidden(detail:)
-  rescue RequestMigrations::UnsupportedVersionError
-    render_bad_request(
-      detail: 'unsupported API version requested',
-      code: 'INVALID_API_VERSION',
-      links: {
-        about: 'https://keygen.sh/docs/api/versioning/',
-      },
-    )
   end
+
+  def oci? = request.subdomain == 'oci.pkg'
 
   def prefers?(preference)
     preferences = request.headers.fetch('Prefer') { request.query_parameters.fetch(:prefer, '').to_s }
@@ -543,7 +670,7 @@ class ApplicationController < ActionController::API
 
   def require_ee!(entitlements: [])
     return if
-      Keygen.ee? && Keygen.ee { _1.entitled?(*entitlements) }
+      Keygen.ee? && Keygen.ee { it.entitled?(*entitlements) }
 
     if entitlements.any?
       render_forbidden(detail: "must have an EE license with the following entitlements to access this resource: #{entitlements.join(', ')}")

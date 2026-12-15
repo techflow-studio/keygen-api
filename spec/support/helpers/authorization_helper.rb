@@ -16,7 +16,7 @@ module AuthorizationHelper
       in []
         let(:account)     { create(:account, *account_traits) }
         let(:environment) { nil }
-        let(:bearer)      { create(:admin, *bearer_traits, account:, permissions: bearer_permissions) }
+        let(:bearer)      { create(:admin, *authn_traits, account:, permissions: bearer_permissions) }
       end
     end
 
@@ -25,7 +25,7 @@ module AuthorizationHelper
       in []
         let(:account)     { create(:account, *account_traits) }
         let(:environment) { nil }
-        let(:bearer)      { create(:environment, *bearer_traits, account:, permissions: bearer_permissions) }
+        let(:bearer)      { create(:environment, *authn_traits, account:, permissions: bearer_permissions) }
       end
     end
 
@@ -34,7 +34,7 @@ module AuthorizationHelper
       in []
         let(:account)     { create(:account, *account_traits) }
         let(:environment) { nil }
-        let(:bearer)      { create(:product, *bearer_traits, account:, permissions: bearer_permissions) }
+        let(:bearer)      { create(:product, *authn_traits, account:, permissions: bearer_permissions) }
       end
     end
 
@@ -43,7 +43,7 @@ module AuthorizationHelper
       in []
         let(:account)     { create(:account, *account_traits) }
         let(:environment) { nil }
-        let(:bearer)      { create(:license, *license_traits, *bearer_traits, account:, permissions: bearer_permissions) }
+        let(:bearer)      { create(:license, *license_traits, *authn_traits, account:, permissions: bearer_permissions) }
       end
     end
 
@@ -52,7 +52,16 @@ module AuthorizationHelper
       in []
         let(:account)     { create(:account, *account_traits) }
         let(:environment) { nil }
-        let(:bearer)      { create(:user, *bearer_traits, account:, permissions: bearer_permissions) }
+        let(:bearer)      { create(:user, *authn_traits, account:, permissions: bearer_permissions) }
+      end
+    end
+
+    def as_read_only(scenarios)
+      case scenarios
+      in []
+        let(:account)     { create(:account, *account_traits) }
+        let(:environment) { nil }
+        let(:bearer)      { create(:read_only, *authn_traits, account:, permissions: bearer_permissions) }
       end
     end
 
@@ -91,7 +100,7 @@ module AuthorizationHelper
       in [:as_license, *]
         let(:license) { bearer }
         let(:record)  { bearer }
-      in [:as_user, *]
+      in [:as_user | :as_read_only, *]
         let(:user)   { bearer }
         let(:record) { bearer }
       end
@@ -149,29 +158,47 @@ module AuthorizationHelper
       let(:record) { account.plan }
     end
 
+    def accessing_its_settings(scenarios)
+      case scenarios
+      in [:as_admin | :as_environment | :as_product | :as_license | :as_user | :as_anonymous, *]
+        let(:settings) { create_list(:setting, 2, account:) }
+      end
+
+      let(:record) { account.settings }
+    end
+
+    def accessing_its_setting(scenarios)
+      case scenarios
+      in [:as_admin | :as_environment | :as_product | :as_license | :as_user | :as_anonymous, *]
+        let(:setting) { create(:setting, account:) }
+      end
+
+      let(:record) { setting }
+    end
+
+    def accessing_settings(scenarios)
+      case scenarios
+      in [:as_admin | :as_environment | :as_product | :as_license | :as_user | :as_anonymous, *]
+        let(:settings) { create_list(:setting, 2, account: create(:account)) }
+      end
+
+      let(:record) { settings }
+    end
+
+    def accessing_setting(scenarios)
+      case scenarios
+      in [:as_admin | :as_environment | :as_product | :as_license | :as_user | :as_anonymous, *]
+        let(:setting) { create(:setting, account: create(:account)) }
+      end
+
+      let(:record) { setting }
+    end
+
     def accessing_analytics(scenarios)
       case scenarios
       in [:as_admin | :as_environment | :as_product | :as_license | :as_user | :as_anonymous, *]
         # noop
       end
-    end
-
-    def accessing_metrics(scenarios)
-      case scenarios
-      in [:as_admin | :as_environment | :as_product | :as_license | :as_user | :as_anonymous, *]
-        let(:metrics) { create_list(:metric, 3, account:) }
-      end
-
-      let(:record) { metrics }
-    end
-
-    def accessing_a_metric(scenarios)
-      case scenarios
-      in [:as_admin | :as_environment | :as_product | :as_license | :as_user | :as_anonymous, *]
-        let(:metric) { create(:metric, account:) }
-      end
-
-      let(:record) { metric }
     end
 
     def accessing_request_logs(scenarios)
@@ -210,6 +237,32 @@ module AuthorizationHelper
       let(:record) { event_log }
     end
 
+    def accessing_its_webhook_endpoints(scenarios)
+      case scenarios
+      in [:as_admin, *]
+        let(:webhook_endpoints) { create_list(:webhook_endpoint, 3, account:) }
+      in [:as_environment, *]
+        let(:webhook_endpoints) { create_list(:webhook_endpoint, 3, account:, environment: bearer) }
+      in [:as_product, *]
+        let(:webhook_endpoints) { create_list(:webhook_endpoint, 3, account:, product: bearer) }
+      end
+
+      let(:record) { webhook_endpoints }
+    end
+
+    def accessing_its_webhook_endpoint(scenarios)
+      case scenarios
+      in [:as_admin, *]
+        let(:webhook_endpoint) { create(:webhook_endpoint, account:) }
+      in [:as_environment, *]
+        let(:webhook_endpoint) { create(:webhook_endpoint, account:, environment: bearer) }
+      in [:as_product, *]
+        let(:webhook_endpoint) { create(:webhook_endpoint, account:, product: bearer) }
+      end
+
+      let(:record) { webhook_endpoint }
+    end
+
     def accessing_webhook_endpoints(scenarios)
       case scenarios
       in [:as_admin | :as_environment | :as_product | :as_license | :as_user | :as_anonymous, *]
@@ -226,6 +279,34 @@ module AuthorizationHelper
       end
 
       let(:record) { webhook_endpoint }
+    end
+
+    def accessing_its_webhook_events(scenarios)
+      case scenarios
+      in [:as_admin, *]
+        let(:webhook_events) { create_list(:webhook_event, 3, account:) }
+      in [:as_environment, *]
+        let(:webhook_events) { create_list(:webhook_event, 3, account:, environment: bearer) }
+      in [:as_product, *]
+        let(:webhook_endpoint) { create(:webhook_endpoint, product: bearer, account:) }
+        let(:webhook_events)   { create_list(:webhook_event, 3, account:, webhook_endpoint:) }
+      end
+
+      let(:record) { webhook_events }
+    end
+
+    def accessing_its_webhook_event(scenarios)
+      case scenarios
+      in [:as_admin, *]
+        let(:webhook_event) { create(:webhook_event, account:) }
+      in [:as_environment, *]
+        let(:webhook_event) { create(:webhook_event, account:, environment: bearer) }
+      in [:as_product, *]
+        let(:webhook_endpoint) { create(:webhook_endpoint, product: bearer, account:) }
+        let(:webhook_event)    { create(:webhook_event, account:, webhook_endpoint:) }
+      end
+
+      let(:record) { webhook_event }
     end
 
     def accessing_webhook_events(scenarios)
@@ -411,13 +492,13 @@ module AuthorizationHelper
     def accessing_tokens(scenarios)
       case scenarios
       in [*, :accessing_another_account, *]
-        let(:tokens) { create_list(:token, 3, account: other_account) }
+        let(:tokens) { create_list(:token, 3, *token_traits, account: other_account) }
       else
         let(:tokens) {
           [
-            create(:token, account:, bearer: create(:product, *product_traits, account:)),
-            create(:token, account:, bearer: create(:license, *license_traits, account:)),
-            create(:token, account:, bearer: create(:user, *user_traits, account:)),
+            create(:token, account:, bearer: create(:product, *product_traits, *token_traits, account:)),
+            create(:token, account:, bearer: create(:license, *license_traits, *token_traits, account:)),
+            create(:token, account:, bearer: create(:user, *user_traits, *token_traits, account:)),
           ]
         }
       end
@@ -428,9 +509,9 @@ module AuthorizationHelper
     def accessing_a_token(scenarios)
       case scenarios
       in [*, :accessing_another_account, *]
-        let(:_token) { create(:token, account: other_account) }
+        let(:_token) { create(:token, *token_traits, account: other_account) }
       else
-        let(:_token) { create(:token, account:) }
+        let(:_token) { create(:token, *token_traits, account:) }
       end
 
       let(:record) { _token }
@@ -439,17 +520,17 @@ module AuthorizationHelper
     def accessing_its_tokens(scenarios)
       case scenarios
       in [*, :accessing_its_product | :accessing_a_product, *]
-        let(:tokens)   { create_list(:token, 3, account: product.account, bearer: product) }
+        let(:tokens)   { create_list(:token, 3, *token_traits, account: product.account, bearer: product) }
       in [*, :accessing_its_license | :accessing_a_license, *]
-        let(:tokens)   { create_list(:token, 3, account: license.account, bearer: license) }
+        let(:tokens)   { create_list(:token, 3, *token_traits, account: license.account, bearer: license) }
       in [*, :accessing_its_user | :accessing_a_user, *]
-        let(:tokens)   { create_list(:token, 3, account: user.account, bearer: user) }
+        let(:tokens)   { create_list(:token, 3, *token_traits, account: user.account, bearer: user) }
       in [*, :accessing_its_owner, *]
-        let(:tokens)   { create_list(:token, 3, account: user.account, bearer: owner) }
+        let(:tokens)   { create_list(:token, 3, *token_traits, account: user.account, bearer: owner) }
       in [*, :accessing_itself, *]
-        let(:tokens)   { create_list(:token, 3, account: bearer.account, bearer:) }
+        let(:tokens)   { create_list(:token, 3, *token_traits, account: bearer.account, bearer:) }
       in [:as_admin | :as_environment | :as_product | :as_license | :as_user, *]
-        let(:tokens)   { create_list(:token, 3, account: bearer.account, bearer:) }
+        let(:tokens)   { create_list(:token, 3, *token_traits, account: bearer.account, bearer:) }
       end
 
       let(:record) { tokens }
@@ -458,17 +539,17 @@ module AuthorizationHelper
     def accessing_its_token(scenarios)
       case scenarios
       in [*, :accessing_its_product | :accessing_a_product, *]
-        let(:_token) { create(:token, account: product.account, bearer: product) }
+        let(:_token) { create(:token, *token_traits, account: product.account, bearer: product) }
       in [*, :accessing_its_license | :accessing_a_license, *]
-        let(:_token) { create(:token, account: license.account, bearer: license) }
+        let(:_token) { create(:token, *token_traits, account: license.account, bearer: license) }
       in [*, :accessing_its_user | :accessing_a_user, *]
-        let(:_token) { create(:token, account: user.account, bearer: user) }
+        let(:_token) { create(:token, *token_traits, account: user.account, bearer: user) }
       in [*, :accessing_its_owner, *]
-        let(:_token) { create(:token, account: user.account, bearer: owner) }
+        let(:_token) { create(:token, *token_traits, account: user.account, bearer: owner) }
       in [*, :accessing_itself, *]
-        let(:_token) { create(:token, account: bearer.account, bearer:) }
+        let(:_token) { create(:token, *token_traits, account: bearer.account, bearer:) }
       in [:as_admin | :as_environment | :as_product | :as_license | :as_user, *]
-        let(:_token) { create(:token, account: bearer.account, bearer:) }
+        let(:_token) { create(:token, *token_traits, account: bearer.account, bearer:) }
       end
 
       let(:record) { _token }
@@ -480,7 +561,7 @@ module AuthorizationHelper
         let(:second_factors) { create_list(:second_factor, 1, account: user.account, user:) }
       in [*, :accessing_its_owner, *]
         let(:second_factors) { create_list(:second_factor, 1, account: user.account, user: owner) }
-      in [:as_admin | :as_user, :accessing_itself, *]
+      in [:as_admin | :as_user | :as_read_only, :accessing_itself, *]
         let(:second_factors) { create_list(:second_factor, 1, account:, user: bearer) }
       end
 
@@ -493,7 +574,7 @@ module AuthorizationHelper
         let(:second_factor) { create(:second_factor, account: user.account, user:) }
       in [*, :accessing_its_owner, *]
         let(:second_factor) { create(:second_factor, account: user.account, user: owner) }
-      in [:as_admin | :as_user, :accessing_itself, *]
+      in [:as_admin | :as_user | :as_read_only, :accessing_itself, *]
         let(:second_factor) { create(:second_factor, account:, user: bearer) }
       end
 
@@ -570,7 +651,7 @@ module AuthorizationHelper
           policy = create(:policy, *policy_traits, account:, product: bearer)
           users  = create_list(:user, 3, *user_traits, account:, group:)
 
-          users.each { create(:license, *license_traits, account:, policy:, owner: _1) }
+          users.each { create(:license, *license_traits, account:, policy:, owner: it) }
 
           users
         }
@@ -581,7 +662,7 @@ module AuthorizationHelper
           policy = create(:policy, *policy_traits, account:, product: bearer)
           users  = create_list(:user, 3, *user_traits, account:)
 
-          users.each { create(:license, *license_traits, account:, policy:, owner: _1) }
+          users.each { create(:license, *license_traits, account:, policy:, owner: it) }
 
           users
         }
@@ -1206,7 +1287,7 @@ module AuthorizationHelper
       in [:as_license, *]
         let(:releases) { create_list(:release, 3, *release_traits, account:, product: bearer.product) }
       in [:as_user, *]
-        let(:releases) { bearer.licenses.map { create(:release, *release_traits, account:, product: _1.product) } }
+        let(:releases) { bearer.licenses.map { create(:release, *release_traits, account:, product: it.product) } }
       end
 
       let(:record) { releases }
@@ -1261,13 +1342,13 @@ module AuthorizationHelper
         let(:artifacts) { create_list(:artifact, 3, *artifact_traits, account:, release:) }
       in [:as_product, *]
         let(:releases)  { create_list(:release, 3, *release_traits, account:, product: bearer) }
-        let(:artifacts) { releases.map { create(:artifact, *artifact_traits, account:, release: _1) } }
+        let(:artifacts) { releases.map { create(:artifact, *artifact_traits, account:, release: it) } }
       in [:as_license, *]
         let(:releases)  { create_list(:release, 3, *release_traits, account:, product: bearer.product) }
-        let(:artifacts) { releases.map { create(:artifact, *artifact_traits, account:, release: _1) } }
+        let(:artifacts) { releases.map { create(:artifact, *artifact_traits, account:, release: it) } }
       in [:as_user, *]
-        let(:releases)  { bearer.licenses.map { create(:release, *release_traits, account:, product: _1.product) } }
-        let(:artifacts) { releases.map { create(:artifact, *artifact_traits, account:, release: _1) } }
+        let(:releases)  { bearer.licenses.map { create(:release, *release_traits, account:, product: it.product) } }
+        let(:artifacts) { releases.map { create(:artifact, *artifact_traits, account:, release: it) } }
       end
 
       let(:record) { artifacts }
@@ -1295,6 +1376,168 @@ module AuthorizationHelper
       end
 
       let(:record) { artifact }
+    end
+
+    def accessing_manifests(scenarios)
+      case scenarios
+      in [*, :accessing_another_account, *]
+        let(:manifests) { create_list(:manifest, 3, *manifest_traits, account: other_account) }
+      else
+        let(:manifests) { create_list(:manifest, 3, *manifest_traits, account:) }
+      end
+
+      let(:record) { manifests }
+    end
+
+    def accessing_a_manifest(scenarios)
+      case scenarios
+      in [*, :accessing_another_account, *]
+        let(:manifest) { create(:manifest, *manifest_traits, account: other_account) }
+      else
+        let(:manifest) { create(:manifest, *manifest_traits, account:) }
+      end
+
+      let(:record) { manifest }
+    end
+
+    def accessing_its_manifests(scenarios)
+      case scenarios
+      in [*, :accessing_its_release | :accessing_a_release, *]
+        let(:manifests) { create_list(:manifest, 3, *manifest_traits, account: release.account, release:) }
+       in [*, :accessing_its_product | :accessing_a_product, *]
+        let(:release)   { create(:release, *release_traits, account:, product:) }
+        let(:artifact)  { create(:artifact, *artifact_traits, account:, release:) }
+        let(:manifests) { create_list(:manifest, 3, *manifest_traits, account:, release:, artifact:) }
+      in [:as_product, :accessing_itself]
+        let(:release)   { create(:release, *release_traits, account:, product: bearer) }
+        let(:artifact)  { create(:artifact, *artifact_traits, account:, release:) }
+        let(:manifests) { create_list(:manifest, 3, *manifest_traits, account:, release:, artifact:) }
+      in [:as_product, *]
+        let(:releases)  { create_list(:release, 3, *release_traits, account:, product: bearer) }
+        let(:artifacts) { releases.map { create(:artifact, *artifact_traits, account:, release: it) } }
+        let(:manifests) { releases.zip(artifacts).map { create(:manifest, *manifest_traits, account:, release: _1, artifact: _2) } }
+      in [:as_license, *]
+        let(:releases)  { create_list(:release, 3, *release_traits, account:, product: bearer.product) }
+        let(:artifacts) { releases.map { create(:artifact, *artifact_traits, account:, release: it) } }
+        let(:manifests) { releases.zip(artifacts).map { create(:manifest, *manifest_traits, account:, release: _1, artifact: _2) } }
+      in [:as_user, *]
+        let(:releases)  { bearer.licenses.map { create(:release, *release_traits, account:, product: it.product) } }
+        let(:artifacts) { releases.map { create(:artifact, *artifact_traits, account:, release: it) } }
+        let(:manifests) { releases.zip(artifacts).map { create(:manifest, *manifest_traits, account:, release: _1, artifact: _2) } }
+      end
+
+      let(:record) { manifests }
+    end
+
+    def accessing_its_manifest(scenarios)
+      case scenarios
+      in [*, :accessing_its_release | :accessing_a_release, *]
+        let(:artifact) { create(:artifact, *artifact_traits, account: release.account, release:) }
+        let(:manifest) { create(:manifest, *manifest_traits, account: release.account, release:, artifact:) }
+      in [*, :accessing_its_product | :accessing_a_product, *]
+        let(:release)  { create(:release, *release_traits, account:, product:) }
+        let(:artifact) { create(:artifact, *artifact_traits, account:, release:) }
+        let(:manifest) { create(:manifest, *manifest_traits, account:, release:, artifact:) }
+      in [:as_product, :accessing_itself]
+        let(:release)  { create(:release, *release_traits, account:, product: bearer) }
+        let(:artifact) { create(:artifact, *artifact_traits, account:, release:) }
+        let(:manifest) { create(:manifest, *manifest_traits, account:, release:, artifact:) }
+      in [:as_product, *]
+        let(:release)  { create(:release, *release_traits, account:, product: bearer) }
+        let(:artifact) { create(:artifact, *artifact_traits, account:, release:) }
+        let(:manifest) { create(:manifest, *manifest_traits, account:, release:, artifact:) }
+      in [:as_license, *]
+        let(:release)  { create(:release, *release_traits, account:, product: bearer.product) }
+        let(:artifact) { create(:artifact, *artifact_traits, account:, release:) }
+        let(:manifest) { create(:manifest, *manifest_traits, account:, release:, artifact:) }
+      in [:as_user, *]
+        let(:release)  { create(:release, *release_traits, account:, product: bearer.licenses.take.product) }
+        let(:artifact) { create(:artifact, *artifact_traits, account:, release:) }
+        let(:manifest) { create(:manifest, *manifest_traits, account:, release:, artifact:) }
+      end
+
+      let(:record) { manifest }
+    end
+
+    def accessing_descriptors(scenarios)
+      case scenarios
+      in [*, :accessing_another_account, *]
+        let(:descriptors) { create_list(:descriptor, 3, *descriptor_traits, account: other_account) }
+      else
+        let(:descriptors) { create_list(:descriptor, 3, *descriptor_traits, account:) }
+      end
+
+      let(:record) { descriptors }
+    end
+
+    def accessing_a_descriptor(scenarios)
+      case scenarios
+      in [*, :accessing_another_account, *]
+        let(:descriptor) { create(:descriptor, *descriptor_traits, account: other_account) }
+      else
+        let(:descriptor) { create(:descriptor, *descriptor_traits, account:) }
+      end
+
+      let(:record) { descriptor }
+    end
+
+    def accessing_its_descriptors(scenarios)
+      case scenarios
+      in [*, :accessing_its_release | :accessing_a_release, *]
+        let(:descriptors) { create_list(:descriptor, 3, *descriptor_traits, account: release.account, release:) }
+       in [*, :accessing_its_product | :accessing_a_product, *]
+        let(:release)     { create(:release, *release_traits, account:, product:) }
+        let(:artifact)    { create(:artifact, *artifact_traits, account:, release:) }
+        let(:descriptors) { create_list(:descriptor, 3, *descriptor_traits, account:, release:, artifact:) }
+      in [:as_product, :accessing_itself]
+        let(:release)     { create(:release, *release_traits, account:, product: bearer) }
+        let(:artifact)    { create(:artifact, *artifact_traits, account:, release:) }
+        let(:descriptors) { create_list(:descriptor, 3, *descriptor_traits, account:, release:, artifact:) }
+      in [:as_product, *]
+        let(:releases)    { create_list(:release, 3, *release_traits, account:, product: bearer) }
+        let(:artifacts)   { releases.map { create(:artifact, *artifact_traits, account:, release: it) } }
+        let(:descriptors) { releases.zip(artifacts).map { create(:descriptor, *descriptor_traits, account:, release: _1, artifact: _2) } }
+      in [:as_license, *]
+        let(:releases)    { create_list(:release, 3, *release_traits, account:, product: bearer.product) }
+        let(:artifacts)   { releases.map { create(:artifact, *artifact_traits, account:, release: it) } }
+        let(:descriptors) { releases.zip(artifacts).map { create(:descriptor, *descriptor_traits, account:, release: _1, artifact: _2) } }
+      in [:as_user, *]
+        let(:releases)    { bearer.licenses.map { create(:release, *release_traits, account:, product: it.product) } }
+        let(:artifacts)   { releases.map { create(:artifact, *artifact_traits, account:, release: it) } }
+        let(:descriptors) { releases.zip(artifacts).map { create(:descriptor, *descriptor_traits, account:, release: _1, artifact: _2) } }
+      end
+
+      let(:record) { descriptors }
+    end
+
+    def accessing_its_descriptor(scenarios)
+      case scenarios
+      in [*, :accessing_its_release | :accessing_a_release, *]
+        let(:artifact)  { create(:artifact, *artifact_traits, account: release.account, release:) }
+        let(:descriptor) { create(:descriptor, *descriptor_traits, account: release.account, release:, artifact:) }
+      in [*, :accessing_its_product | :accessing_a_product, *]
+        let(:release)    { create(:release, *release_traits, account:, product:) }
+        let(:artifact)   { create(:artifact, *artifact_traits, account:, release:) }
+        let(:descriptor) { create(:descriptor, *descriptor_traits, account:, release:, artifact:) }
+      in [:as_product, :accessing_itself]
+        let(:release)    { create(:release, *release_traits, account:, product: bearer) }
+        let(:artifact)   { create(:artifact, *artifact_traits, account:, release:) }
+        let(:descriptor) { create(:descriptor, *descriptor_traits, account:, release:, artifact:) }
+      in [:as_product, *]
+        let(:release)    { create(:release, *release_traits, account:, product: bearer) }
+        let(:artifact)   { create(:artifact, *artifact_traits, account:, release:) }
+        let(:descriptor) { create(:descriptor, *descriptor_traits, account:, release:, artifact:) }
+      in [:as_license, *]
+        let(:release)    { create(:release, *release_traits, account:, product: bearer.product) }
+        let(:artifact)   { create(:artifact, *artifact_traits, account:, release:) }
+        let(:descriptor) { create(:descriptor, *descriptor_traits, account:, release:, artifact:) }
+      in [:as_user, *]
+        let(:release)    { create(:release, *release_traits, account:, product: bearer.licenses.take.product) }
+        let(:artifact)   { create(:artifact, *artifact_traits, account:, release:) }
+        let(:descriptor) { create(:descriptor, *descriptor_traits, account:, release:, artifact:) }
+      end
+
+      let(:record) { descriptor }
     end
 
     def accessing_engines(scenarios)
@@ -1873,10 +2116,13 @@ module AuthorizationHelper
         let(:bearer_permissions) { nil }
         let(:token_permissions)  { nil }
         let(:account_traits)     { [] }
-        let(:bearer_traits)      { [] }
+        let(:authn_traits)       { [] }
+        let(:authz_traits)       { [] }
         let(:token_traits)       { [] }
         let(:release_traits)     { [] }
         let(:artifact_traits)    { [] }
+        let(:manifest_traits)    { [] }
+        let(:descriptor_traits)  { [] }
         let(:package_traits)     { [] }
         let(:engine_traits)      { [] }
         let(:product_traits)     { [] }
@@ -1896,19 +2142,22 @@ module AuthorizationHelper
       context 'without authorization' do
         using_scenario :as_anonymous
 
-        let(:account_traits)  { [] }
-        let(:bearer_traits)   { [] }
-        let(:token_traits)    { [] }
-        let(:release_traits)  { [] }
-        let(:artifact_traits) { [] }
-        let(:package_traits)  { [] }
-        let(:engine_traits)   { [] }
-        let(:product_traits)  { [] }
-        let(:policy_traits)   { [] }
-        let(:license_traits)  { [] }
-        let(:machine_traits)  { [] }
-        let(:admin_traits)    { [] }
-        let(:user_traits)     { [] }
+        let(:account_traits)    { [] }
+        let(:authn_traits)      { [] }
+        let(:authz_traits)      { [] }
+        let(:token_traits)      { [] }
+        let(:release_traits)    { [] }
+        let(:artifact_traits)   { [] }
+        let(:manifest_traits)   { [] }
+        let(:descriptor_traits) { [] }
+        let(:package_traits)    { [] }
+        let(:engine_traits)     { [] }
+        let(:product_traits)    { [] }
+        let(:policy_traits)     { [] }
+        let(:license_traits)    { [] }
+        let(:machine_traits)    { [] }
+        let(:admin_traits)      { [] }
+        let(:user_traits)       { [] }
 
         instance_exec(&)
       end
@@ -1982,7 +2231,7 @@ module AuthorizationHelper
                           env
                         end
 
-          create(:token, *token_traits, account:, bearer:, environment:, permissions: token_permissions)
+          create(:token, *authz_traits, account:, bearer:, environment:, permissions: token_permissions)
         }
 
         instance_exec(&)
@@ -2098,18 +2347,57 @@ module AuthorizationHelper
     def with_account_trait(trait, &) = with_account_traits(*trait, &)
 
     ##
-    # with_bearer_traits defines traits on the bearer context.
-    def with_bearer_traits(traits, &)
-      context "with bearer #{traits} traits" do
-        let(:bearer_traits) { traits }
+    # with_authn_traits defines traits on the authn context.
+    def with_authn_traits(traits, &)
+      context "with authn #{traits} traits" do
+        let(:authn_traits) { traits }
 
         instance_exec(&)
       end
     end
 
     ##
-    # with_bearer_trait defines a trait on the bearer context.
-    def with_bearer_trait(trait, &) = with_bearer_traits(*trait, &)
+    # with_authn_trait defines a trait on the authn context.
+    def with_authn_trait(trait, &) = with_authn_traits(*trait, &)
+
+    ##
+    # FIXME(ezekg) aliases for backwards compatibility to reduce code churn
+    alias :with_bearer_traits :with_authn_traits
+    alias :with_bearer_trait :with_authn_trait
+
+    ##
+    # with_authz_traits defines traits on the authz context.
+    def with_authz_traits(traits, &)
+      context "with authz #{traits} traits" do
+        let(:authz_traits) { traits }
+
+        instance_exec(&)
+      end
+    end
+
+    ##
+    # with_authz_trait defines a trait on the authz context.
+    def with_authz_trait(trait, &) = with_token_traits(*trait, &)
+
+    ##
+    # with_auth_traits defines traits on the authn and authz contexts.
+    def with_auth_traits(traits, &)
+      context "with auth #{traits} traits" do
+        let(:authn_traits) { traits }
+        let(:authz_traits) { traits }
+
+        instance_exec(&)
+      end
+    end
+
+    ##
+    # with_auth_trait defines a trait on the authn and authz contexts.
+    def with_auth_trait(trait, &) = with_bearer_and_token_traits(*trait, &)
+
+    ##
+    # FIXME(ezekg) aliases for backwards compatibility to reduce code churn
+    alias :with_bearer_and_token_traits :with_auth_traits
+    alias :with_bearer_and_token_trait :with_auth_trait
 
     ##
     # with_token_traits defines traits on the token context.
@@ -2124,21 +2412,6 @@ module AuthorizationHelper
     ##
     # with_token_trait defines a trait on the token context.
     def with_token_trait(trait, &) = with_token_traits(*trait, &)
-
-    ##
-    # with_bearer_and_token_traits defines traits on the bearer and token contexts.
-    def with_bearer_and_token_traits(traits, &)
-      context "with token and bearer #{traits} traits" do
-        let(:bearer_traits) { traits }
-        let(:token_traits)  { traits }
-
-        instance_exec(&)
-      end
-    end
-
-    ##
-    # with_bearer_and_token_trait defines a trait on the bearer and token contexts.
-    def with_bearer_and_token_trait(trait, &) = with_bearer_and_token_traits(*trait, &)
 
     ##
     # with_release_traits defines traits on the release context.
@@ -2167,6 +2440,34 @@ module AuthorizationHelper
     ##
     # with_artifact_trait defines a trait on the artifact context.
     def with_artifact_trait(trait, &) = with_artifact_traits(*trait, &)
+
+    ##
+    # with_manifest_traits defines traits on the manifest context.
+    def with_manifest_traits(traits, &)
+      context "with manifest #{traits} traits" do
+        let(:manifest_traits) { traits }
+
+        instance_exec(&)
+      end
+    end
+
+    ##
+    # with_manifest_trait defines a trait on the manifest context.
+    def with_manifest_trait(trait, &) = with_manifest_traits(*trait, &)
+
+    ##
+    # with_descriptor_traits defines traits on the descriptor context.
+    def with_descriptor_traits(traits, &)
+      context "with descriptor #{traits} traits" do
+        let(:descriptor_traits) { traits }
+
+        instance_exec(&)
+      end
+    end
+
+    ##
+    # with_descriptor_trait defines a trait on the descriptor context.
+    def with_descriptor_trait(trait, &) = with_descriptor_traits(*trait, &)
 
     ##
     # with_package_traits defines traits on the package context.

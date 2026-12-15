@@ -45,7 +45,16 @@ class WebhookWorker < BaseWorker
     return unless
       endpoint.subscribed?(event_type.event)
 
-    # Migrate event payload
+    # revalidate webhook i.e. namely to re-resolve DNS and assert it's still acceptable
+    raise InvalidEndpointError if
+      endpoint.invalid?
+
+    # pin the request to a validated IP address so that DNS can't be rebound to another
+    ipaddrs = endpoint.ipaddrs
+    raise InvalidEndpointError if
+      ipaddrs.empty?
+
+    # migrate event payload in case anything has changed e.g. endpoint API version
     current_version = event.api_version || CURRENT_API_VERSION
     target_version  = endpoint.api_version || account.api_version
     migrator        = RequestMigrations::Migrator.new(
@@ -102,6 +111,7 @@ class WebhookWorker < BaseWorker
       write_timeout: 15.seconds.to_i,
       read_timeout: 15.seconds.to_i,
       open_timeout: 15.seconds.to_i,
+      ipaddr: ipaddrs.sample,
       headers:,
       body:,
     })
@@ -148,6 +158,22 @@ class WebhookWorker < BaseWorker
         event.update!(status: 'FAILED')
 
         return
+      in last_response_code: 410
+        Keygen.logger.warn "[webhook_worker] Disabling Gone endpoint: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=#{res.code}"
+
+        # Automatically disable endpoints returning 410 Gone
+        event.update!(status: 'FAILED')
+        endpoint.disable!
+
+        return
+      in last_response_code: 530
+        Keygen.logger.warn "[webhook_worker] Disabling Frozen endpoint: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=#{res.code}"
+
+        # Automatically disable endpoints returning 530 Frozen
+        event.update!(status: 'FAILED')
+        endpoint.disable!
+
+        return
       else
         Keygen.logger.warn "[webhook_worker] Failed webhook event: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=#{res.code}"
 
@@ -156,6 +182,26 @@ class WebhookWorker < BaseWorker
     end
 
     Keygen.logger.info "[webhook_worker] Delivered webhook event: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=#{res.code}"
+  rescue InvalidEndpointError
+    Keygen.logger.warn "[webhook_worker] Failed webhook event: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=RESOLV_ERROR"
+
+    event.update!(
+      last_response_code: nil,
+      last_response_body: 'RESOLV_ERROR',
+      status: 'FAILED',
+    )
+
+    raise FailedRequestError # retry in case of transient DNS issue
+  rescue HTTParty::RedirectionTooDeep => e
+    Keygen.logger.warn "[webhook_worker] Failed webhook event: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=REDIRECT_ERROR"
+
+    event.update!(
+      last_response_code: e.response.code,
+      last_response_body: 'REDIRECT_ERROR',
+      status: 'FAILED',
+    )
+
+    raise FailedRequestError # retry in case of transient issue
   rescue OpenSSL::SSL::SSLError # Endpoint's SSL certificate is not showing as valid
     Keygen.logger.warn "[webhook_worker] Failed webhook event: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=SSL_ERROR"
 
@@ -202,6 +248,14 @@ class WebhookWorker < BaseWorker
       last_response_body: 'NET_UNREACH',
       status: 'FAILED',
     )
+  rescue Errno::EHOSTUNREACH # Stop sending requests when the host is unreachable
+    Keygen.logger.warn "[webhook_worker] Failed webhook event: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=HOST_UNREACH"
+
+    event.update!(
+      last_response_code: nil,
+      last_response_body: 'HOST_UNREACH',
+      status: 'FAILED',
+    )
   rescue SocketError # Stop sending requests if DNS is no longer working for endpoint
     Keygen.logger.warn "[webhook_worker] Failed webhook event: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=DNS_ERROR"
 
@@ -210,8 +264,17 @@ class WebhookWorker < BaseWorker
       last_response_body: 'DNS_ERROR',
       status: 'FAILED',
     )
+  rescue EOFError # Stop sending requests if endpoint is sending an EOF
+    Keygen.logger.warn "[webhook_worker] Failed webhook event: type=#{event_type.event} account=#{account.id} event=#{event.id} endpoint=#{endpoint.id} url=#{endpoint.url} code=EOF_ERROR"
+
+    event.update!(
+      last_response_code: nil,
+      last_response_body: 'EOF_ERROR',
+      status: 'FAILED',
+    )
   end
 
+  class InvalidEndpointError < StandardError; end
   class FailedRequestError < StandardError
     # Silence backtrace for failed webhooks (not needed, too noisy)
     def backtrace = nil
@@ -219,5 +282,12 @@ class WebhookWorker < BaseWorker
 
   class Request
     include HTTParty
+
+    # pins the connection to the given IP address instead of resolving the host
+    connection_adapter -> uri, options {
+      HTTParty::ConnectionAdapter.call(uri, options).tap { it.ipaddr = options.fetch(:ipaddr) }
+    }
+
+    no_follow true
   end
 end

@@ -85,7 +85,7 @@ module Permissible
       return permissions?(*Permission::ALL_PERMISSIONS) unless
         role_permissions_attributes_assigned?
 
-      permission_ids = role_permissions_attributes.collect { _1[:permission_id] }
+      permission_ids = role_permissions_attributes.collect { it[:permission_id] }
       permissions    = Permission.where(id: permission_ids)
                                  .actions
                                  .uniq
@@ -138,10 +138,21 @@ module Permissible
       #             like the permissions arg and :default kwarg.
       module_eval do
         define_singleton_method :allowed_permissions do
-          perms = resolver.call(self, permissions)
+          perms = resolver.call(nil, permissions)
 
           # Wildcards are always allowed.
           perms << Permission::WILDCARD_PERMISSION
+
+          perms.freeze
+        end
+
+        define_singleton_method :default_permissions do
+          perms = resolver.call(nil, default)
+
+          # When no defaults are provided, default to allowed minus wildcard.
+          next allowed_permissions.reject { it == Permission::WILDCARD_PERMISSION }
+                                  .freeze if
+            perms.empty?
 
           perms.freeze
         end
@@ -155,22 +166,11 @@ module Permissible
           perms.freeze
         end
 
-        define_singleton_method :default_permissions do
-          perms = resolver.call(self, default)
-
-          # When no defaults are provided, default to allowed minus wildcard.
-          next allowed_permissions.reject { _1 == Permission::WILDCARD_PERMISSION }
-                                  .freeze if
-            perms.empty?
-
-          perms.freeze
-        end
-
         define_method :default_permissions do
           perms = resolver.call(self, default)
 
           # When no defaults are provided, default to allowed minus wildcard.
-          next allowed_permissions.reject { _1 == Permission::WILDCARD_PERMISSION }
+          next allowed_permissions.reject { it == Permission::WILDCARD_PERMISSION }
                                   .freeze if
             perms.empty?
 

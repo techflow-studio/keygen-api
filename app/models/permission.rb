@@ -108,8 +108,6 @@ class Permission < ApplicationRecord
     machine.read
     machine.update
 
-    metric.read
-
     package.create
     package.delete
     package.read
@@ -383,8 +381,6 @@ class Permission < ApplicationRecord
 
     machine.read
 
-    metric.read
-
     package.read
 
     platform.read
@@ -403,11 +399,15 @@ class Permission < ApplicationRecord
 
     token.generate
     token.read
+    token.revoke
 
     user.password.reset
     user.password.update
     user.read
+    user.second-factors.create
+    user.second-factors.delete
     user.second-factors.read
+    user.second-factors.update
 
     webhook-endpoint.read
     webhook-event.read
@@ -532,6 +532,7 @@ class Permission < ApplicationRecord
 
     user.ban
     user.create
+    user.delete
     user.group.update
     user.read
     user.tokens.generate
@@ -690,16 +691,27 @@ class Permission < ApplicationRecord
   ].freeze
 
   ##
+  # wrap returns a preloaded relation for permissions that may or may not be an array
+  def self.wrap(permissions)
+    relation = all.where(id: permissions)
+
+    # NB(ezekg) mark as already loaded
+    relation.send(:load_records, permissions)
+
+    relation
+  end
+
+  ##
   # actions returns the actions of the permissions.
   def self.actions = reorder(action: :asc).pluck(:action)
 
   ##
   # wildcard returns the wildcard permission record.
-  def self.wildcard = where(action: WILDCARD_PERMISSION).take
+  def self.wildcard = @wildcard ||= where(action: WILDCARD_PERMISSION).take
 
   ##
   # wildcard_id returns the wildcard permission ID.
-  def self.wildcard_id = where(action: WILDCARD_PERMISSION).pick(:id)
+  def self.wildcard_id = @wildcard_id ||= where(action: WILDCARD_PERMISSION).pick(:id)
 
   ##
   # wildcard? checks if any of the given IDs are the wildcard permission.
@@ -713,4 +725,12 @@ class Permission < ApplicationRecord
   ##
   # wildcard? checks if the current permission is the wildcard.
   def wildcard? = action == WILDCARD_PERMISSION
+
+  def self.lookup_id_by_action(action) = ids_by_action[action]
+  def self.lookup_action_by_id(id)     = actions_by_id[id]
+
+  private
+
+  def self.ids_by_action = @ids_by_action ||= all.index_by(&:action).transform_values(&:id)
+  def self.actions_by_id = @actions_by_id ||= all.index_by(&:id).transform_values(&:action)
 end

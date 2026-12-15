@@ -64,7 +64,7 @@ Feature: Create license
     And the current account should have 1 "license"
     And the first "license" should have 1 "user"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license for a user of their account (v1.5)
@@ -112,7 +112,7 @@ Feature: Create license
     And the current account should have 1 "license"
     And the first "license" should have 1 "user"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create a license with a null key
@@ -146,7 +146,7 @@ Feature: Create license
     And the response body should be a "license" with a key that is not nil
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create a license with empty metadata
@@ -179,7 +179,7 @@ Feature: Create license
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create a license with null metadata
@@ -212,7 +212,7 @@ Feature: Create license
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Developer creates a license for a user of their account
@@ -382,7 +382,7 @@ Feature: Create license
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -431,7 +431,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -475,7 +475,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -528,7 +528,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -581,7 +581,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -628,7 +628,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -678,7 +678,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "ent1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -731,7 +731,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -769,7 +769,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "ent1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -807,7 +807,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "ent1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -818,8 +818,7 @@ Feature: Create license
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "policy"
     And the current account has 1 global "user"
-    And the current account has 1 "admin"
-    And I am the last admin of account "ent1"
+    And I am an admin of account "ent1"
     And I use an authentication token
     And I send the following headers:
       """
@@ -841,7 +840,7 @@ Feature: Create license
               "data": { "type": "policies", "id": "$policies[0]" }
             },
             "user": {
-              "data": { "type": "users", "id": "$users[2]" }
+              "data": { "type": "users", "id": "$users[1]" }
             }
           }
         }
@@ -861,7 +860,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "ent1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -918,7 +917,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -964,7 +963,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "ent1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1010,7 +1009,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "ent1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -1063,7 +1062,7 @@ Feature: Create license
       { "Keygen-Environment": null }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1117,7 +1116,7 @@ Feature: Create license
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1168,7 +1167,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1215,7 +1214,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1269,7 +1268,7 @@ Feature: Create license
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1320,7 +1319,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1367,7 +1366,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1402,7 +1401,7 @@ Feature: Create license
       """
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped license for their account
@@ -1444,7 +1443,7 @@ Feature: Create license
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped license for their account (null group)
@@ -1486,7 +1485,7 @@ Feature: Create license
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped license for their account (invalid group)
@@ -1529,7 +1528,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped license for their account (limit exceeded, explicit group)
@@ -1581,7 +1580,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped license for their account (limit exceeded, inherited group)
@@ -1638,7 +1637,7 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a grouped license for their account (inherited from user)
@@ -1689,7 +1688,7 @@ Feature: Create license
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1737,7 +1736,7 @@ Feature: Create license
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a grouped license for their account
@@ -1784,7 +1783,7 @@ Feature: Create license
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a grouped license for their account
@@ -1830,10 +1829,10 @@ Feature: Create license
       """
     And the response should contain a valid signature header for "test1"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: Admin creates a license for a user of their account with a key that contains a null byte
+  Scenario: Admin creates a license for a user of their account with a name that contains a null byte
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "webhook-endpoint"
@@ -1846,7 +1845,7 @@ Feature: Create license
         "data": {
           "type": "licenses",
           "attributes": {
-            "key": "$null_byte"
+            "name": "Foo$null_byte"
           },
           "relationships": {
             "policy": {
@@ -1877,7 +1876,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with an invalid policy for a user of their account
@@ -1923,7 +1922,143 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license with an empty owner
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "relationships": {
+            "owner": {},
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "400"
+    And the first error should have the following properties:
+      """"
+      {
+        "title": "Bad request",
+        "detail": "is missing",
+        "source": {
+          "pointer": "/data/relationships/owner/data"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license with a false owner
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "relationships": {
+            "owner": false,
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "400"
+    And the first error should have the following properties:
+      """"
+      {
+        "title": "Bad request",
+        "detail": "type mismatch (received boolean expected object)",
+        "source": {
+          "pointer": "/data/relationships/owner"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license with a null owner (relationship)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "relationships": {
+            "owner": null,
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license with a null owner (linkage)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "relationships": {
+            "owner": {
+              "data": null
+            },
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license for an invalid owner of their account (default)
@@ -1967,7 +2102,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license for an invalid owner of their account (v1.6)
@@ -2012,7 +2147,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license for an invalid user of their account (v1.5)
@@ -2057,7 +2192,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with metadata for their account
@@ -2100,10 +2235,10 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
-  Scenario: Admin creates a license with complex metadata
+  Scenario: Admin creates a license with nested metadata
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 1 "webhook-endpoint"
@@ -2157,7 +2292,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with complex nested metadata
@@ -2179,7 +2314,65 @@ Feature: Create license
                 "key": { "k": "v" }
               },
               "array": [
-                [1, 2, 3]
+                { "foo": 1 },
+                { "bar": 2 },
+                { "baz": 3 }
+              ]
+            }
+          },
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response should contain a valid signature header for "test1"
+    And the response body should be a "license" with the following "metadata":
+      """
+      {
+        "key": ["value"],
+        "object": {
+          "key": { "k": "v" }
+        },
+        "array": [
+          { "foo": 1 },
+          { "bar": 2 },
+          { "baz": 3 }
+        ]
+      }
+      """
+    And the current account should have 1 "license"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license with too complex nested metadata
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the current account has 1 "user"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "attributes": {
+            "metadata": {
+              "key": ["value"],
+              "object": {
+                "key": { "k": "v" }
+              },
+              "array": [
+                [0],
+                [{ "foo": 1 }, 2, [3]]
               ]
             }
           },
@@ -2200,15 +2393,15 @@ Feature: Create license
       """
       {
         "title": "Bad request",
-        "detail": "type mismatch (received object expected metadata object)",
+        "detail": "maximum depth of 2 exceeded",
         "source": {
-          "pointer": "/data/attributes/metadata"
+          "pointer": "/data/attributes/metadata/array/1/0"
         }
       }
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with metadata for their account and the keys should be transformed to camelcase
@@ -2257,7 +2450,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with a pre-determined expiry
@@ -2289,7 +2482,7 @@ Feature: Create license
     And the response body should be a "license" with an expiry "2016-09-05T22:53:37.000Z"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with a pre-determined key
@@ -2321,7 +2514,7 @@ Feature: Create license
     And the response body should be a "license" with the key "a-license-key"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a duplicate license with a pre-determined key
@@ -2360,7 +2553,7 @@ Feature: Create license
     Then the response status should be "422"
     And the current account should have 3 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with a pre-determined key that conflicts with a license ID
@@ -2392,7 +2585,7 @@ Feature: Create license
     Then the response status should be "422"
     And the current account should have 3 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with a pre-determined UUID key
@@ -2425,7 +2618,7 @@ Feature: Create license
     And the response should contain a valid signature header for "test1"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a duplicate license of another account with a pre-determined UUID key
@@ -2476,7 +2669,7 @@ Feature: Create license
     And the response body should be a "license" with maxUses "100"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a duplicate license of another account with a pre-determined key
@@ -2521,7 +2714,7 @@ Feature: Create license
     And the response body should be a "license" with the key "a-duplicate-key"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a legacy encrypted license for a user of their account
@@ -2565,7 +2758,7 @@ Feature: Create license
     And the response body should be a "license" with the scheme "LEGACY_ENCRYPT"
     And the response body should be a "license" that is encrypted
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a legacy encrypted license with a pre-determined key
@@ -2623,7 +2816,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_ENCRYPT without seed data
@@ -2674,7 +2867,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_ENCRYPT with a pre-determined key
@@ -2721,7 +2914,7 @@ Feature: Create license
     And the response body should be a "license" with the scheme "RSA_2048_PKCS1_ENCRYPT"
     And the response body should be a "license" that is not encrypted
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_ENCRYPT with a key that is too large
@@ -2777,7 +2970,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_SIGN for a user of their account
@@ -2841,7 +3034,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_SIGN with a pre-determined key
@@ -2888,7 +3081,7 @@ Feature: Create license
     And the response body should be a "license" with the scheme "RSA_2048_PKCS1_SIGN"
     And the response body should be a "license" that is not encrypted
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN for a user of their account
@@ -2942,7 +3135,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN with a pre-determined key
@@ -2989,7 +3182,7 @@ Feature: Create license
     And the response body should be a "license" with the scheme "RSA_2048_PKCS1_PSS_SIGN"
     And the response body should be a "license" that is not encrypted
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN with an empty key
@@ -3044,7 +3237,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_JWT_RS256 for a user of their account
@@ -3098,7 +3291,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_JWT_RS256 with an invalid payload
@@ -3154,7 +3347,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_JWT_RS256 with an invalid JWT exp
@@ -3210,7 +3403,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_JWT_RS256 with a pre-determined key
@@ -3263,7 +3456,7 @@ Feature: Create license
     And the response body should be a "license" with the scheme "RSA_2048_JWT_RS256"
     And the response body should be a "license" that is not encrypted
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_SIGN_V2 for a user of their account
@@ -3326,7 +3519,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_SIGN_V2 with a pre-determined key
@@ -3373,7 +3566,7 @@ Feature: Create license
     And the response body should be a "license" with the scheme "RSA_2048_PKCS1_SIGN_V2"
     And the response body should be a "license" that is not encrypted
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN_V2 for a user of their account
@@ -3427,7 +3620,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN_V2 with a pre-determined key
@@ -3474,7 +3667,7 @@ Feature: Create license
     And the response body should be a "license" with the scheme "RSA_2048_PKCS1_PSS_SIGN_V2"
     And the response body should be a "license" that is not encrypted
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN_V2 with a pre-determined ID and key
@@ -3515,7 +3708,7 @@ Feature: Create license
     And the response body should be a "license" with the signed key of "id=00000000-ceca-491a-9741-fddf0082b567" using "RSA_2048_PKCS1_PSS_SIGN_V2"
     And the response body should be a "license" with the scheme "RSA_2048_PKCS1_PSS_SIGN_V2"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN_V2 with a pre-determined ID and autogen key
@@ -3569,7 +3762,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN_V2 with a pre-determined ID that conflicts with another license
@@ -3626,7 +3819,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN_V2 with a pre-determined ID that is not a UUID
@@ -3675,7 +3868,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme ED25519_SIGN for a user of their account
@@ -3729,7 +3922,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme ED25519_SIGN with a pre-determined key
@@ -3776,7 +3969,7 @@ Feature: Create license
     And the response body should be a "license" with the scheme "ED25519_SIGN"
     And the response body should be a "license" that is not encrypted
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme ED25519_SIGN with a short key
@@ -3823,7 +4016,148 @@ Feature: Create license
     And the response body should be a "license" with the scheme "ED25519_SIGN"
     And the response body should be a "license" that is not encrypted
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license using scheme ECDSA_P256_SIGN for a user of their account
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "product"
+    And the current account has 1 "policy"
+    And the first "policy" has the following attributes:
+      """
+      { "productId": "$products[0].id", "scheme": "ECDSA_P256_SIGN" }
+      """
+    And the current account has 1 "user"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And the response body should a "license" that contains a valid "ECDSA_P256_SIGN" key with the following dataset:
+      """
+      {
+        "account": { "id": "$accounts[0].id" },
+        "product": { "id": "$products[0].id" },
+        "policy": {
+          "id": "$policies[0].id",
+          "duration": $policies[0].duration
+        },
+        "user": null,
+        "license": {
+          "id": "$licenses[0].id",
+          "created": "$licenses[0].created_at",
+          "expiry": "$licenses[0].expiry"
+        }
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license using scheme ECDSA_P256_SIGN with a pre-determined key
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      { "scheme": "ECDSA_P256_SIGN" }
+      """
+    And the current account has 1 "user"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "attributes": {
+            "key": "ecdsa-signed-payload"
+          },
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            },
+            "user": {
+              "data": {
+                "type": "users",
+                "id": "$users[1]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And the response body should be a "license" with the signed key of "ecdsa-signed-payload" using "ECDSA_P256_SIGN"
+    And the response body should be a "license" with the scheme "ECDSA_P256_SIGN"
+    And the response body should be a "license" that is not encrypted
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license using scheme ECDSA_P256_SIGN with a short key
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      { "scheme": "ECDSA_P256_SIGN" }
+      """
+    And the current account has 1 "user"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "attributes": {
+            "key": "short"
+          },
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            },
+            "user": {
+              "data": {
+                "type": "users",
+                "id": "$users[1]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And the response body should be a "license" with the signed key of "short" using "ECDSA_P256_SIGN"
+    And the response body should be a "license" with the scheme "ECDSA_P256_SIGN"
+    And the response body should be a "license" that is not encrypted
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license without a user
@@ -3852,7 +4186,7 @@ Feature: Create license
     And the response body should be a "license" that is not protected
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with a null user
@@ -3883,7 +4217,7 @@ Feature: Create license
     Then the response status should be "201"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create a license without a policy
@@ -3921,7 +4255,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create a license with an invalid policy
@@ -3966,7 +4300,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with a reserved key
@@ -4009,7 +4343,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a license for themself
@@ -4044,7 +4378,7 @@ Feature: Create license
     Then the response status should be "201"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -4083,7 +4417,7 @@ Feature: Create license
     Then the response status should be "403"
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -4127,7 +4461,7 @@ Feature: Create license
     Then the response status should be "403"
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates an unprotected license for themself
@@ -4176,7 +4510,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a protected license for themself
@@ -4225,7 +4559,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a license for themself with a pre-determined ID
@@ -4272,7 +4606,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a suspended license for themself
@@ -4321,7 +4655,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a license for themself with a pre-determined expiry
@@ -4370,7 +4704,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to create a license without a user
@@ -4399,7 +4733,7 @@ Feature: Create license
     Then the response status should be "403"
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to create a license for another user
@@ -4434,7 +4768,7 @@ Feature: Create license
     Then the response status should be "403"
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using a pooled policy
@@ -4485,7 +4819,7 @@ Feature: Create license
     And the current account should have 3 "keys"
     And the response body should be a "license" that is strict
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with an empty policy pool
@@ -4539,7 +4873,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license for a user of another account
@@ -4583,7 +4917,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using a protected policy
@@ -4628,7 +4962,7 @@ Feature: Create license
     And the response body should be a "license" that is not strict
     And the response body should be a "license" that is floating
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a protected license using a protected policy
@@ -4676,7 +5010,7 @@ Feature: Create license
     And the response body should be a "license" that is not strict
     And the response body should be a "license" that is floating
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a protected license using an unprotected policy
@@ -4724,7 +5058,7 @@ Feature: Create license
     And the response body should be a "license" that is not strict
     And the response body should be a "license" that is floating
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates an unprotected license using a protected policy
@@ -4772,7 +5106,7 @@ Feature: Create license
     And the response body should be a "license" that is not strict
     And the response body should be a "license" that is floating
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a license using a protected policy
@@ -4820,7 +5154,7 @@ Feature: Create license
     And the response body should be a "license" that is protected
     And the response body should be a "license" that is requireCheckIn
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a license with a pre-determined ID
@@ -4870,7 +5204,7 @@ Feature: Create license
     And the response body should be a "license" that is protected
     And the response body should be a "license" that is requireCheckIn
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -4989,18 +5323,20 @@ Feature: Create license
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 error
-    And the first error should have the following properties:
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And the response body should be a "license" with the following attributes:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
-        }
+        "permissions": [
+          "license.read",
+          "license.validate"
+        ]
       }
       """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
 
   @ee
   Scenario: Product creates a license with custom permissions (ent tier, EE)
@@ -5044,7 +5380,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -5090,18 +5426,19 @@ Feature: Create license
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 error
-    And the first error should have the following properties:
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And the response body should be a "license" with the following attributes:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
-        }
+        "permissions": [
+          "license.read",
+          "license.validate"
+        ]
       }
       """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
 
   @ee
   Scenario: Product creates a user license with custom permissions (ent tier)
@@ -5158,8 +5495,133 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: Product creates a user license with default permissions (without override)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for the last "product"
+    And I am a product of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And the response body should be a "license" with the following attributes:
+      """
+      {
+        "permissions": [
+          "arch.read",
+          "artifact.read",
+          "channel.read",
+          "component.create",
+          "component.delete",
+          "component.read",
+          "component.update",
+          "constraint.read",
+          "engine.read",
+          "entitlement.read",
+          "group.owners.read",
+          "group.read",
+          "license.check-in",
+          "license.check-out",
+          "license.read",
+          "license.usage.increment",
+          "license.validate",
+          "machine.check-out",
+          "machine.create",
+          "machine.delete",
+          "machine.heartbeat.ping",
+          "machine.proofs.generate",
+          "machine.read",
+          "machine.update",
+          "package.read",
+          "platform.read",
+          "process.create",
+          "process.delete",
+          "process.heartbeat.ping",
+          "process.read",
+          "process.update",
+          "release.download",
+          "release.read",
+          "release.upgrade",
+          "token.read",
+          "token.regenerate",
+          "token.revoke"
+        ]
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+
+  @ee
+  Scenario: Product creates a user license with default permissions (with override)
+    Given the current account is "ent1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for the last "product"
+     And the current account has 1 "setting" with the following:
+      """
+      {
+        "key": "default_license_permissions",
+        "value":  [
+          "license.read",
+          "license.validate",
+          "machine.create",
+          "machine.read"
+        ]
+      }
+      """
+    And I am a product of account "ent1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/ent1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And the response body should be a "license" with the following attributes:
+      """
+      {
+        "permissions": [
+          "license.read",
+          "license.validate",
+          "machine.create",
+          "machine.read"
+        ]
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
 
   @ee
   Scenario: Product creates a license with unsupported permissions (standard tier)
@@ -5190,18 +5652,25 @@ Feature: Create license
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 error
+    Then the response status should be "422"
+    And the response body should be an array of 1 errors
     And the first error should have the following properties:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
+          "title": "Unprocessable resource",
+          "detail": "unsupported permissions",
+          "code": "PERMISSIONS_NOT_ALLOWED",
+          "source": {
+            "pointer": "/data/attributes/permissions"
+          },
+          "links": {
+            "about": "https://keygen.sh/docs/api/licenses/#licenses-object-attrs-permissions"
+          }
         }
-      }
       """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
 
   @ee
   Scenario: Product creates a license with unsupported permissions (ent tier)
@@ -5249,7 +5718,7 @@ Feature: Create license
         }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -5281,18 +5750,25 @@ Feature: Create license
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 error
+    Then the response status should be "422"
+    And the response body should be an array of 1 errors
     And the first error should have the following properties:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
+          "title": "Unprocessable resource",
+          "detail": "unsupported permissions",
+          "code": "PERMISSIONS_NOT_ALLOWED",
+          "source": {
+            "pointer": "/data/attributes/permissions"
+          },
+          "links": {
+            "about": "https://keygen.sh/docs/api/licenses/#licenses-object-attrs-permissions"
+          }
         }
-      }
       """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
 
   @ee
   Scenario: Product creates a license with invalid permissions (ent tier)
@@ -5340,7 +5816,7 @@ Feature: Create license
         }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -5391,7 +5867,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -5442,8 +5918,69 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: User creates a license with default permissions (ent tier)
+    Given the current account is "ent1"
+    And the current account has 1 unprotected "policy"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "user"
+    And the current account has 1 "setting" with the following:
+      """
+      {
+        "key": "default_license_permissions",
+        "value": [
+          "license.read",
+          "license.validate",
+          "machine.create",
+          "machine.read",
+          "user.read"
+        ]
+      }
+      """
+    And I am a user of account "ent1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/ent1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            },
+            "user": {
+              "data": {
+                "type": "users",
+                "id": "$users[1]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And the response body should be a "license" with the following attributes:
+      """
+      {
+        "permissions": [
+          "license.read",
+          "license.validate",
+          "machine.create",
+          "machine.read",
+          "user.read"
+        ]
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
 
   Scenario: User creates a license using an unprotected policy
     Given the current account is "test1"
@@ -5486,7 +6023,7 @@ Feature: Create license
     And the current account should have 1 "license"
     And the response body should be a "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a license using a protected policy
@@ -5529,7 +6066,7 @@ Feature: Create license
     Then the response status should be "403"
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to create a license with mismatched policy/user IDs
@@ -5564,7 +6101,7 @@ Feature: Create license
     Then the response status should be "422"
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin uses an invalid token that looks like a UUID while attempting to create a license
@@ -5605,7 +6142,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin uses an invalid token while attempting to create a license
@@ -5643,7 +6180,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product attempts to create a license using an invalid policy ID
@@ -5672,7 +6209,7 @@ Feature: Create license
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product attempts to create a license using a policy they don't own
@@ -5702,7 +6239,7 @@ Feature: Create license
     Then the response status should be "403"
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product attempts to create a license for a user of another account
@@ -5754,7 +6291,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin sends invalid JSON while attempting to create a license
@@ -5790,7 +6327,7 @@ Feature: Create license
       """
     And the current account should have 0 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 0 "request-log" jobs
 
   Scenario: Admin attempts to create a license while on a paid tier with card but has exceeded their max licensed user limit
@@ -5821,7 +6358,7 @@ Feature: Create license
     Then the response status should be "201"
     And the current account should have 51 "licenses"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" jobs
+    And sidekiq should have 1 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create a license while trialing a paid tier with card but has exceeded their max licensed user limit
@@ -5853,7 +6390,7 @@ Feature: Create license
     Then the response status should be "201"
     And the current account should have 51 "licenses"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" jobs
+    And sidekiq should have 1 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create a license while trialing a paid tier without card but has exceeded their max licensed user limit
@@ -5888,7 +6425,7 @@ Feature: Create license
       """
       {
         "title": "Unprocessable resource",
-        "detail": "Your tier's active licensed user limit of 50 has been reached for your account. Please upgrade to a paid tier and add a payment method at https://app.keygen.sh/billing.",
+        "detail": "Your tier's active licensed user limit of 50 has been reached for your account. Please upgrade to a paid tier and add a payment method at https://beta.portal.keygen.sh/goto/billing.",
         "code": "ACCOUNT_ALU_LIMIT_EXCEEDED",
         "source": {
           "pointer": "/data/relationships/account"
@@ -5897,7 +6434,7 @@ Feature: Create license
       """
     And the current account should have 50 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create a license while on the free tier but has exceeded their max licensed user limit
@@ -5932,7 +6469,7 @@ Feature: Create license
       """
       {
         "title": "Unprocessable resource",
-        "detail": "Your tier's active licensed user limit of 50 has been reached for your account. Please upgrade to a paid tier and add a payment method at https://app.keygen.sh/billing.",
+        "detail": "Your tier's active licensed user limit of 50 has been reached for your account. Please upgrade to a paid tier and add a payment method at https://beta.portal.keygen.sh/goto/billing.",
         "code": "ACCOUNT_ALU_LIMIT_EXCEEDED",
         "source": {
           "pointer": "/data/relationships/account"
@@ -5941,7 +6478,7 @@ Feature: Create license
       """
     And the current account should have 50 "licenses"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create a license
@@ -5984,7 +6521,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a floating license that overrides its policy's max machines
@@ -6024,7 +6561,7 @@ Feature: Create license
     And the response body should be a "license" that is floating
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a node-locked license that overrides its policy's max machines
@@ -6066,15 +6603,15 @@ Feature: Create license
       """
       {
         "title": "Unprocessable resource",
+        "code": "MAX_MACHINES_INVALID",
         "detail": "must be equal to 1 for non-floating policy",
         "source": {
           "pointer": "/data/attributes/maxMachines"
-        },
-        "code": "MAX_MACHINES_INVALID"
+        }
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a floating license that overrides its policy's max machines (noop)
@@ -6114,7 +6651,7 @@ Feature: Create license
     And the response body should be a "license" that is floating
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a node-locked license that overrides its policy's max machines (noop)
@@ -6154,7 +6691,7 @@ Feature: Create license
     And the response body should be a "license" that is not floating
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license that overrides its policy's max cores
@@ -6192,7 +6729,7 @@ Feature: Create license
     And the response body should be a "license" with maxCores "32"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license that overrides its policy's max cores (noop)
@@ -6230,7 +6767,149 @@ Feature: Create license
     And the response body should be a "license" with maxCores "16"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license with a max memory override
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policy"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "attributes": {
+            "maxMemory": 131072
+          },
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "license" with maxMemory "131072"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license with an invalid max memory override
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "policy"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "attributes": {
+            "maxMemory": -1
+          },
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "must be greater than or equal to 1",
+        "code": "MAX_MEMORY_INVALID",
+        "source": {
+          "pointer": "/data/attributes/maxMemory"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license with a max disk override
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policy"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "attributes": {
+            "maxDisk": 4096000
+          },
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "license" with maxDisk "4096000"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license with an invalid max disk override
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "policy"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "attributes": {
+            "maxDisk": -1
+          },
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "must be greater than or equal to 1",
+        "code": "MAX_DISK_INVALID",
+        "source": {
+          "pointer": "/data/attributes/maxDisk"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license that overrides its policy's max uses
@@ -6268,7 +6947,7 @@ Feature: Create license
     And the response body should be a "license" with maxUses "500"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license that overrides its policy's max uses (noop)
@@ -6306,7 +6985,7 @@ Feature: Create license
     And the response body should be a "license" with maxUses "100"
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license that overrides its policy's max processes
@@ -6345,7 +7024,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license that overrides its policy's max processes (noop)
@@ -6384,7 +7063,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a license that overrides the policy's max machines
@@ -6440,7 +7119,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a license that overrides the policy's max processes
@@ -6494,7 +7173,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   # Scenario: Admin sends a badly encoded URL query parameter when attempting to create a license
@@ -6516,7 +7195,7 @@ Feature: Create license
   #     """
   #   And the current account should have 0 "licenses"
   #   And sidekiq should have 0 "webhook" jobs
-  #   And sidekiq should have 0 "metric" jobs
+  #   And sidekiq should have 0 "event-log" jobs
   #   And sidekiq should have 1 "request-log" job
 
   # Expiration basis
@@ -6690,7 +7369,47 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a license using scheme ECDSA_P256_SIGN using template variables
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policies"
+    And the first "policy" has the following attributes:
+      """
+      { "scheme": "ECDSA_P256_SIGN" }
+      """
+    And the current account has 1 "user"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "attributes": {
+            "key": "{\"id\":\"{{id}}\",\"alg\":\"nist-p256\",\"iss\":\"{{created}}\",\"exp\":\"{{expiry}}\"}"
+          },
+          "relationships": {
+            "policy": {
+              "data": {
+                "type": "policies",
+                "id": "$policies[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the current account should have 1 "license"
+    And the response body should a "license" that contains a valid "ECDSA_P256_SIGN" key with the following dataset:
+      """
+      {"id":"$licenses[0].id","alg":"nist-p256","iss":"$licenses[0].created_at","exp":"$licenses[0].expiry"}
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN_V2 using template variables
@@ -6749,7 +7468,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_SIGN_V2 using template variables
@@ -6824,7 +7543,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme RSA_2048_PKCS1_PSS_SIGN using template variables
@@ -6888,7 +7607,7 @@ Feature: Create license
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license without a scheme using template variables
@@ -6920,7 +7639,7 @@ Feature: Create license
     And the current account should have 1 "license"
     And the response body should be a "license" with the key "{{account}}-{{product}}-{{id}}"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license using scheme ED25519_SIGN using invalid template variables
@@ -6961,7 +7680,7 @@ Feature: Create license
       """
       { "foo": "", "baz": "", "qux": "{{}}" }
       """
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with nested metadata (default)
@@ -7004,7 +7723,7 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a license with nested metadata (v1.4)
@@ -7048,5 +7767,31 @@ Feature: Create license
       """
     And the current account should have 1 "license"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  # product-specific webhook smoke tests
+  Scenario: Product creates a license and generates authorized webhooks for its product
+    Given the current account is "test1"
+    And the current account has 2 "products"
+    And the current account has 2 "webhook-endpoints" for each "product"
+    And the current account has 1 "policy" for each "product"
+    And I am the first product of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses" with the following:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "relationships": {
+            "policy": {
+              "data": { "type": "policies", "id": "$policies[0]" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job

@@ -14,11 +14,11 @@ class ApplicationPolicy
   authorize :account
   authorize :environment, allow_nil: true, optional: true
   authorize :bearer,      allow_nil: true
-  authorize :token,       allow_nil: true
+  authorize :token,       allow_nil: true, optional: true
 
   scope_matcher :active_record_relation, ActiveRecord::Relation
   scope_for :active_record_relation do |relation|
-    relation = relation.for_environment(environment, strict: environment.nil?) if
+    relation = relation.for_environment(environment) if
       relation.respond_to?(:for_environment)
 
     case bearer
@@ -98,7 +98,7 @@ class ApplicationPolicy
     end
 
     case record
-    in [{ account_id: _ }, *] => r if r.any? { _1.account_id != account.id }
+    in [{ account_id: _ }, *] => r if r.any? { it.account_id != account.id }
       deny! "a record's account does not match current account"
     in { account_id: } if account_id != account.id
       deny! 'record account does not match current account'
@@ -136,7 +136,10 @@ class ApplicationPolicy
         when environment.nil?
           bearer_environment_id.nil?
         when environment.isolated?
-          bearer_environment_id == environment.id
+          bearer_environment_id == environment.id || (
+            # NB(ezekg) allow global admins to escape environment isolation
+            bearer in role: Role(:admin), environment_id: nil
+          )
         when environment.shared?
           bearer_environment_id == environment.id || bearer_environment_id.nil?
         end
@@ -237,8 +240,7 @@ class ApplicationPolicy
       license.revoke_access? && license.expired?
 
     deny! 'license expiry falls outside of access window' if
-      license.expires? && !license.allow_access? &&
-      release.created_at > license.expiry
+      license.expires? && !license.allow_access? && (release.backdated_to.presence || release.created_at) > license.expiry
 
     deny! 'license is missing entitlements' unless
       license.entitled?(release.entitlements)

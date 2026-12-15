@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class ReleaseArtifact < ApplicationRecord
+  include Keygen::PortableClass
+  include AsyncUpdatable
   include Environmental
   include Accountable
   include Limitable
@@ -9,6 +11,7 @@ class ReleaseArtifact < ApplicationRecord
 
   STATUSES = %w[
     WAITING
+    PROCESSING
     UPLOADED
     FAILED
     YANKED
@@ -36,6 +39,22 @@ class ReleaseArtifact < ApplicationRecord
     inverse_of: :artifacts,
     autosave: true,
     optional: true
+  has_many :manifests,
+    class_name: 'ReleaseManifest',
+    foreign_key: :release_artifact_id,
+    inverse_of: :artifact,
+    dependent: :delete_all
+  # NOTE(ezekg) not a strict has-one but this is a convenience
+  has_one :manifest,
+    class_name: 'ReleaseManifest',
+    foreign_key: :release_artifact_id,
+    inverse_of: :artifact,
+    dependent: :delete
+  has_many :descriptors,
+    class_name: 'ReleaseDescriptor',
+    foreign_key: :release_artifact_id,
+    inverse_of: :artifact,
+    dependent: :delete_all
   has_one :channel,
     through: :release
   has_one :product,
@@ -81,7 +100,8 @@ class ReleaseArtifact < ApplicationRecord
 
   validates :filename,
     presence: true,
-    uniqueness: { message: 'already exists', scope: %i[account_id release_id] }
+    uniqueness: { message: 'already exists', scope: %i[account_id release_id] },
+    length: { maximum: 255 }
 
   validates :filesize,
     allow_blank: true,
@@ -94,21 +114,64 @@ class ReleaseArtifact < ApplicationRecord
       in: STATUSES,
     }
 
-  delegate :version, :semver, :channel,
-    :licensed?, :open?, :closed?,
-    to: :release
+  validates :checksum,
+    length: { maximum: 4.kilobytes }
 
-  scope :order_by_version, -> {
-    joins(:release).reorder(<<~SQL.squish)
-      releases.semver_major        DESC,
-      releases.semver_minor        DESC NULLS LAST,
-      releases.semver_patch        DESC NULLS LAST,
-      releases.semver_pre_word     DESC NULLS FIRST,
-      releases.semver_pre_num      DESC NULLS LAST,
-      releases.semver_build_word   DESC NULLS LAST,
-      releases.semver_build_num    DESC NULLS LAST,
-      release_artifacts.created_at DESC
-    SQL
+  validates :signature,
+    length: { maximum: 4.kilobytes }
+
+  validates :metadata,
+    json: {
+      maximum_bytesize: 16.kilobytes,
+      maximum_depth: 4,
+      maximum_keys: 64,
+    }
+
+  scope :search_id, -> (term) {
+    identifier = term.to_s
+    return none if
+      identifier.empty?
+
+    return where(id: identifier) if
+      UUID_RE.match?(identifier)
+
+    where('release_artifacts.id::text ILIKE ?', "%#{sanitize_sql_like(identifier)}%")
+  }
+
+  scope :search_filename, -> (term) {
+    return none if
+      term.blank?
+
+    where('release_artifacts.filename ILIKE ?', "%#{sanitize_sql_like(term)}%")
+  }
+
+  scope :order_by_version, -> (order = :desc) {
+    sql = case order
+          in :desc
+            <<~SQL
+              releases.semver_major        DESC,
+              releases.semver_minor        DESC NULLS LAST,
+              releases.semver_patch        DESC NULLS LAST,
+              releases.semver_pre_word     DESC NULLS FIRST,
+              releases.semver_pre_num      DESC NULLS LAST,
+              releases.semver_build_word   DESC NULLS LAST,
+              releases.semver_build_num    DESC NULLS LAST,
+              release_artifacts.created_at DESC
+            SQL
+          in :asc
+            <<~SQL
+              releases.semver_major        ASC,
+              releases.semver_minor        ASC NULLS FIRST,
+              releases.semver_patch        ASC NULLS FIRST,
+              releases.semver_pre_word     ASC NULLS LAST,
+              releases.semver_pre_num      ASC NULLS FIRST,
+              releases.semver_build_word   ASC NULLS FIRST,
+              releases.semver_build_num    ASC NULLS FIRST,
+              release_artifacts.created_at ASC
+            SQL
+          end
+
+    joins(:release).reorder(sql.squish)
   }
 
   scope :for_channel, -> channel {
@@ -149,6 +212,7 @@ class ReleaseArtifact < ApplicationRecord
   scope :beta, -> { for_channel_key(%i(stable rc beta)) }
   scope :alpha, -> { for_channel_key(%i(stable rc beta alpha)) }
   scope :dev, -> { for_channel_key(%i(dev)) }
+  scope :prerelease, -> { for_channel_key(%i(rc beta alpha dev)) }
 
   scope :accessible_by, -> accessor {
     case accessor
@@ -172,7 +236,16 @@ class ReleaseArtifact < ApplicationRecord
   }
 
   scope :for_product, -> product {
-    joins(:product).where(product: { id: product })
+    case product
+    in UUID_RE => product_id
+      joins(:product).where(product: { id: product_id })
+    in Product => product
+      joins(:product).where(product:)
+    in String => code
+      joins(:product).where(product: { code: })
+    else
+      none
+    end
   }
 
   scope :for_release, -> release {
@@ -182,10 +255,7 @@ class ReleaseArtifact < ApplicationRecord
     in Release => release
       where(release:)
     in String => term
-      joins(:release).where(releases: { id: term })
-                     .or(
-                       joins(:release).where(releases: { version: term }),
-                     )
+      joins(:release).where(releases: { version: term })
                      .or(
                        joins(:release).where(releases: { tag: term }),
                      )
@@ -211,8 +281,8 @@ class ReleaseArtifact < ApplicationRecord
       # their licenses' expiration dates.
       scope = scope.within_expiry_for(license)
 
-      scope.joins(product: %i[licenses])
-           .reorder(created_at: DEFAULT_SORT_ORDER)
+      scope.joins(release: { product: %i[licenses] })
+           .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
            .where(
              product: { distribution_strategy: ['LICENSED', 'OPEN', nil] },
              licenses: { id: license },
@@ -228,7 +298,7 @@ class ReleaseArtifact < ApplicationRecord
                .uploaded,
          )
          .reorder(
-           created_at: DEFAULT_SORT_ORDER,
+           "#{table_name}.created_at": DEFAULT_SORT_ORDER,
          )
   }
 
@@ -249,7 +319,7 @@ class ReleaseArtifact < ApplicationRecord
     # after the license's expiration date.
     scope = scope.within_expiry_for(license)
 
-    scope.joins(product: %i[licenses])
+    scope.joins(release: { product: %i[licenses] })
          .where(
            product: { distribution_strategy: ['LICENSED', 'OPEN', nil] },
            licenses: { id: license },
@@ -260,7 +330,7 @@ class ReleaseArtifact < ApplicationRecord
                .uploaded,
          )
          .reorder(
-           created_at: DEFAULT_SORT_ORDER,
+           "#{table_name}.created_at": DEFAULT_SORT_ORDER,
          )
   }
 
@@ -276,6 +346,10 @@ class ReleaseArtifact < ApplicationRecord
         engine: { key: engine.to_s },
       )
     end
+  }
+
+  scope :for_packages, -> packages {
+    joins(:package).where(package: { id: packages })
   }
 
   scope :for_package, -> package {
@@ -320,6 +394,7 @@ class ReleaseArtifact < ApplicationRecord
     end
   }
 
+  scope :for_filetypes, -> *filetypes { joins(:filetype).where(filetype: { key: filetypes }) }
   scope :for_filetype, -> filetype {
     case filetype.presence
     when ReleaseFiletype,
@@ -327,18 +402,24 @@ class ReleaseArtifact < ApplicationRecord
       joins(:filetype).where(filetype: { id: filetype })
     when nil
       where.missing(:filetype)
-    else
+    when Symbol
       joins(:filetype).where(
         filetype: { key: filetype.to_s },
       )
+    when String
+      joins(:filetype).where(
+        filetype: { key: filetype.downcase.delete_prefix('.').strip },
+      )
+    else
+      none
     end
   }
 
-  scope :licensed, -> { joins(:product).where(product: { distribution_strategy: ['LICENSED', nil] }) }
-  scope :open,     -> { joins(:product).where(product: { distribution_strategy: 'OPEN' }) }
-  scope :closed,   -> { joins(:product).where(product: { distribution_strategy: 'CLOSED' }) }
+  scope :licensed, -> { joins(release: :product).where(product: { distribution_strategy: ['LICENSED', nil] }) }
+  scope :open,     -> { joins(release: :product).where(product: { distribution_strategy: 'OPEN' }) }
+  scope :closed,   -> { joins(release: :product).where(product: { distribution_strategy: 'CLOSED' }) }
 
-  scope :with_statuses, -> *statuses { where(status: statuses.flatten.map { _1.to_s.upcase }) }
+  scope :with_statuses, -> *statuses { where(status: statuses.flatten.map { it.to_s.upcase }) }
   scope :with_status,   -> status { where(status: status.to_s.upcase) }
   scope :with_checksum, -> checksum { where(checksum:) }
 
@@ -366,35 +447,43 @@ class ReleaseArtifact < ApplicationRecord
     return without_constraints if
       codes.empty?
 
-    scp = joins(release: { constraints: :entitlement })
-    scp = if strict
-            scp.reorder(created_at: DEFAULT_SORT_ORDER)
-               .group(:id)
-               .having(<<~SQL.squish, codes:)
-                 count(release_entitlement_constraints) = count(entitlements) filter (
-                   where code in (:codes)
-                 )
-               SQL
-          else
-            scp.where(entitlements: { code: codes })
-          end
+    base = joins(release: { constraints: :entitlement })
+    scp  = if strict
+             # use a subquery to avoid GROUP BY issues when chained onto a UNION relation
+             where(
+               "#{table_name}.id": base.unordered
+                                       .select("#{table_name}.id")
+                                       .group("#{table_name}.id")
+                                       .having(<<~SQL.squish, codes:)
+                                         count(release_entitlement_constraints) = count(entitlements) filter (
+                                           where entitlements.code in (:codes)
+                                         )
+                                       SQL
+             ).reorder(
+               "#{table_name}.created_at": DEFAULT_SORT_ORDER,
+             )
+           else
+             base.where(entitlements: { code: codes })
+           end
 
     scp.union(without_constraints)
        .reorder(
-         created_at: DEFAULT_SORT_ORDER,
+         "#{table_name}.created_at": DEFAULT_SORT_ORDER,
        )
   }
 
   scope :within_expiry_for, -> license {
     return none if license.nil?
-    return all  if license.expiry.nil?
+    return all  unless license.expires?
 
     case
     when license.revoke_access?
-      license.expired? ? none : joins(:release).where(release: { created_at: ..license.expiry })
+      license.expired? ? none : all
     when license.restrict_access?,
          license.maintain_access?
-      joins(:release).where(release: { created_at: ..license.expiry })
+      joins(:release).where(releases: { created_at: ..license.expiry }).or(
+        joins(:release).where(releases: { backdated_to: ..license.expiry }),
+      )
     when license.allow_access?
       all
     else
@@ -402,18 +491,29 @@ class ReleaseArtifact < ApplicationRecord
     end
   }
 
-  scope :waiting,  -> { with_status(:WAITING) }
-  scope :uploaded, -> { with_status(:UPLOADED) }
-  scope :failed,   -> { with_status(:FAILED) }
+  scope :waiting,    -> { with_status('WAITING') }
+  scope :processing, -> { with_status('PROCESSING') }
+  scope :uploaded,   -> { with_status('UPLOADED') }
+  scope :failed,     -> { with_status('FAILED') }
 
   scope :draft,     -> { joins(:release).where(releases: { status: 'DRAFT' }) }
   scope :published, -> { joins(:release).where(releases: { status: 'PUBLISHED' }) }
   scope :yanked,    -> { joins(:release).where(releases: { status: 'YANKED' }) }
+  scope :unyanked,  -> { joins(:release).where.not(releases: { status: 'YANKED' }) }
 
-  def key = "artifacts/#{account_id}/#{release_id}/#{filename}"
+  scope :gems,     -> { for_filetype(:gem) }
+  scope :tarballs, -> { for_filetypes(:tgz, :tar, :'tar.gz') }
+
+  delegate :version, :semver, :channel, :tag,
+    :tag?, :licensed?, :open?, :closed?,
+    :product_id, :package_id,
+    allow_nil: true,
+    to: :release
+
+  def key_for(path) = "artifacts/#{account_id}/#{release_id}/#{path}"
+  def key           = key_for(filename)
 
   def presigner = Aws::S3::Presigner.new(client:)
-
   def client
     case backend
     when 'S3'
@@ -464,24 +564,29 @@ class ReleaseArtifact < ApplicationRecord
     redirect_url.present?
   end
 
-  def download!(ttl: 1.hour)
-    self.redirect_url = presigner.presigned_url(:get_object, bucket:, key:, expires_in: ttl&.to_i)
+  def generate_presigned_download_url(path: filename, ttl: 1.hour)
+    self.redirect_url = presigner.presigned_url(:get_object, bucket:, key: key_for(path), expires_in: ttl&.to_i)
 
-    release.download_links.create!(url: redirect_url, ttl:, account:)
+    ReleaseDownloadLink.create_async(url: redirect_url, ttl:, release_id:, account_id:)
+
+    redirect_url
   end
 
-  def upgrade!(ttl: 1.hour)
-    self.redirect_url = presigner.presigned_url(:get_object, bucket:, key:, expires_in: ttl&.to_i)
+  def generate_presigned_upgrade_url(path: filename, ttl: 1.hour)
+    self.redirect_url = presigner.presigned_url(:get_object, bucket:, key: key_for(path), expires_in: ttl&.to_i)
 
-    release.upgrade_links.create!(url: redirect_url, ttl:, account:)
+    ReleaseUpgradeLink.create_async(url: redirect_url, ttl:, release_id:, account_id:)
+
+    redirect_url
   end
 
-  def upload!(ttl: 1.hour)
+  def generate_presigned_upload_url(ttl: 1.hour)
     self.redirect_url = presigner.presigned_url(:put_object, bucket:, key:, expires_in: ttl.to_i)
 
+    ReleaseUploadLink.create_async(url: redirect_url, ttl:, release_id:, account_id:)
     WaitForArtifactUploadWorker.perform_async(id)
 
-    release.upload_links.create!(url: redirect_url, ttl:, account:)
+    redirect_url
   end
 
   def yank!
@@ -490,8 +595,18 @@ class ReleaseArtifact < ApplicationRecord
     update!(status: 'YANKED')
   end
 
+  def yank
+    YankArtifactWorker.perform_async(id)
+
+    update(status: 'YANKED')
+  end
+
   def waiting?
     status == 'WAITING'
+  end
+
+  def processing?
+    status == 'PROCESSING'
   end
 
   def uploaded?
@@ -512,6 +627,45 @@ class ReleaseArtifact < ApplicationRecord
 
   def downloadable?
     uploaded? && !release.yanked?
+  end
+
+  def checksum_encoding
+    case checksum
+    in HEX_RE    then :hex
+    in BASE64_RE then :base64
+    else              nil
+    end
+  rescue Encoding::CompatibilityError # invalid encoding
+    nil
+  end
+
+  def checksum_bytes
+    case checksum_encoding
+    in :base64 then Base64.decode64(checksum)
+    in :hex    then [checksum].pack('H*')
+    else            nil
+    end
+  rescue ArgumentError # invalid base64
+    nil
+  end
+
+  def checksum_bytesize
+    case checksum_bytes
+    in String then checksum_bytes.size
+    else           nil
+    end
+  end
+
+  def checksum_algorithm
+    case checksum_bytesize
+    in 16 then :md5
+    in 20 then :sha1
+    in 28 then :sha224
+    in 32 then :sha256
+    in 48 then :sha384
+    in 64 then :sha512
+    else       nil
+    end
   end
 
   private

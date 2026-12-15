@@ -67,7 +67,7 @@ Feature: List license
     Then the response status should be "200"
     And the response body should be an array with 2 "licenses"
 
-  Scenario: Admin retrieves a paginated list of licenses
+  Scenario: Admin retrieves an offset-paginated list of licenses
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 20 "licenses"
@@ -89,7 +89,7 @@ Feature: List license
       """
     And the response should contain a valid signature header for "test1"
 
-  Scenario: Admin retrieves a paginated list of licenses with a page size that is too high
+  Scenario: Admin retrieves an offset-paginated list of licenses with a page size that is too high
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 20 "licenses"
@@ -97,7 +97,7 @@ Feature: List license
     When I send a GET request to "/accounts/test1/licenses?page[number]=1&page[size]=250"
     Then the response status should be "400"
 
-  Scenario: Admin retrieves a paginated list of licenses with a page size that is too low
+  Scenario: Admin retrieves an offset-paginated list of licenses with a page size that is too low
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 20 "licenses"
@@ -105,7 +105,7 @@ Feature: List license
     When I send a GET request to "/accounts/test1/licenses?page[number]=1&page[size]=-250"
     Then the response status should be "400"
 
-  Scenario: Admin retrieves a paginated list of licenses with an invalid page number (negative)
+  Scenario: Admin retrieves an offset-paginated list of licenses with an invalid page number (negative)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 20 "licenses"
@@ -113,13 +113,203 @@ Feature: List license
     When I send a GET request to "/accounts/test1/licenses?page[number]=-1&page[size]=10"
     Then the response status should be "400"
 
-  Scenario: Admin retrieves a paginated list of licenses with an invalid page number (type)
+  Scenario: Admin retrieves an offset-paginated list of licenses with an invalid page number (type)
     Given I am an admin of account "test1"
     And the current account is "test1"
     And the current account has 20 "licenses"
     And I use an authentication token
     When I send a GET request to "/accounts/test1/licenses?page%5Bnumber%5D%3D=0"
     Then the response status should be "400"
+
+  Scenario: Admin retrieves an offset-paginated list of licenses with a page number that is too high
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 20 "licenses"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[number]=101&page[size]=100"
+    Then the response status should be "400"
+
+  Scenario: Admin retrieves an offset-paginated list of licenses with a page number that is too low
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 20 "licenses"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[number]=0&page[size]=100"
+    Then the response status should be "400"
+
+  Scenario: Admin retrieves an offset-paginated list of licenses with a default page size
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 15 "licenses"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[number]=1"
+    Then the response status should be "200"
+    And the response body should be an array with 10 "licenses"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/licenses?page[number]=1&page[size]=10",
+        "prev": null,
+        "next": "/v1/accounts/test1/licenses?page[number]=2&page[size]=10",
+        "first": "/v1/accounts/test1/licenses?page[number]=1&page[size]=10",
+        "last": "/v1/accounts/test1/licenses?page[number]=2&page[size]=10",
+        "meta": {
+          "pages": 2,
+          "count": 15
+        }
+      }
+      """
+
+  Scenario: Admin retrieves an offset-paginated list of licenses with a limit
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 15 "licenses"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?limit=5&page[number]=1"
+    Then the response status should be "200"
+    And the response body should be an array with 5 "licenses"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/licenses?limit=5&page[number]=1&page[size]=5",
+        "prev": null,
+        "next": "/v1/accounts/test1/licenses?limit=5&page[number]=2&page[size]=5",
+        "first": "/v1/accounts/test1/licenses?limit=5&page[number]=1&page[size]=5",
+        "last": "/v1/accounts/test1/licenses?limit=5&page[number]=3&page[size]=5",
+        "meta": {
+          "pages": 3,
+          "count": 15
+        }
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of licenses (first page)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "licenses"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[size]=5&page[cursor]="
+    Then the response status should be "200"
+    And the response body should be an array with 5 "licenses"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/licenses?page[cursor]=&page[size]=5",
+        "next": "/v1/accounts/test1/licenses?page[cursor]=$licenses[-5]&page[size]=5"
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of licenses (next page)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "licenses"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[size]=5&page[cursor]=$licenses[-5]"
+    Then the response status should be "200"
+    And the response body should be an array with 5 "licenses"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/licenses?page[cursor]=$licenses[-5]&page[size]=5",
+        "next": "/v1/accounts/test1/licenses?page[cursor]=$licenses[-10]&page[size]=5"
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of licenses (last page)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "licenses"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[size]=5&page[cursor]=$licenses[-15]"
+    Then the response status should be "200"
+    And the response body should be an array with 4 "licenses"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/licenses?page[cursor]=$licenses[-15]&page[size]=5",
+        "next": null
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of licenses (no results)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[size]=5&page[cursor]="
+    Then the response status should be "200"
+    And the response body should be an array with 0 "licenses"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/licenses?page[cursor]=&page[size]=5",
+        "next": null
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of licenses (nonexistent cursor)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[size]=5&page[cursor]=52a26820-0caa-4bac-9ff1-27bb6ec77ac4"
+    Then the response status should be "200"
+    And the response body should be an array with 0 "licenses"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/licenses?page[cursor]=52a26820-0caa-4bac-9ff1-27bb6ec77ac4&page[size]=5",
+        "next": null
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of licenses (invalid cursor)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[size]=5&page[cursor]=foo"
+    Then the response status should be "400"
+    And the response body should be an array of 1 errors
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Bad request",
+        "detail": "page cursor must be a valid UUID (got \"foo\")",
+        "source": {
+          "parameter": "page[cursor]"
+        }
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of licenses with a default page size
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 15 "licenses"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?page[cursor]="
+    Then the response status should be "200"
+    And the response body should be an array with 10 "licenses"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/licenses?page[cursor]=&page[size]=10",
+        "next": "/v1/accounts/test1/licenses?page[cursor]=$licenses[-10]&page[size]=10"
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of licenses with a limit
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 15 "licenses"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?limit=5&page[cursor]="
+    Then the response status should be "200"
+    And the response body should be an array with 5 "licenses"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/licenses?limit=5&page[cursor]=&page[size]=5",
+        "next": "/v1/accounts/test1/licenses?limit=5&page[cursor]=$licenses[-5]&page[size]=5"
+      }
+      """
 
   Scenario: Admin retrieves all licenses without a limit for their account
     Given I am an admin of account "test1"
@@ -1034,6 +1224,864 @@ Feature: List license
     And time is frozen at "2022-06-10T13:00:00.000Z"
     And I use an authentication token
     When I send a GET request to "/accounts/test1/licenses?expires[after]=30d"
+    Then the response status should be "200"
+    And the response body should be an array with 0 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves all licenses expiring on a specific date
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "2022-06-11T00:00:00.000Z" }
+      """
+    And the second "license" has the following attributes:
+      """
+      { "expiry": null }
+      """
+    And the third "license" has the following attributes:
+      """
+      { "expiry": "2022-06-11T23:59:59.000Z" }
+      """
+    And the fourth "license" has the following attributes:
+      """
+      { "expiry": "2022-06-12T00:00:00.000Z" }
+      """
+    And the fifth "license" has the following attributes:
+      """
+      { "expiry": "2022-06-11T12:00:00.000Z" }
+      """
+    And time is frozen at "2022-06-10T13:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?expires[on]=2022-06-11"
+    Then the response status should be "200"
+    And the response body should be an array with 3 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves all licenses expiring on an invalid date
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "2022-06-11T00:00:00.000Z" }
+      """
+    And the second "license" has the following attributes:
+      """
+      { "expiry": null }
+      """
+    And the third "license" has the following attributes:
+      """
+      { "expiry": "2022-06-11T23:59:59.000Z" }
+      """
+    And the fourth "license" has the following attributes:
+      """
+      { "expiry": "2022-06-12T00:00:00.000Z" }
+      """
+    And the fifth "license" has the following attributes:
+      """
+      { "expiry": "2022-06-11T12:00:00.000Z" }
+      """
+    And time is frozen at "2022-06-10T13:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?expires[on]=invalid"
+    Then the response status should be "200"
+    And the response body should be an array with 0 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves all licenses expired within the last 31 days (duration)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "2022-06-10T12:00:00.000Z" }
+      """
+    And the second "license" has the following attributes:
+      """
+      { "expiry": null }
+      """
+    And the third "license" has the following attributes:
+      """
+      { "expiry": "2022-01-10T12:00:00.000Z" }
+      """
+    And the fourth "license" has the following attributes:
+      """
+      { "expiry": "2022-05-10T13:00:00.000Z" }
+      """
+    And the fifth "license" has the following attributes:
+      """
+      { "expiry": "2022-08-01T12:00:00.000Z" }
+      """
+    And time is frozen at "2022-06-10T13:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?expired[within]=31d"
+    Then the response status should be "200"
+    And the response body should be an array with 2 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves all licenses expired in the last 31 days (duration)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "2022-06-10T12:00:00.000Z" }
+      """
+    And the second "license" has the following attributes:
+      """
+      { "expiry": null }
+      """
+    And the third "license" has the following attributes:
+      """
+      { "expiry": "2022-01-10T12:00:00.000Z" }
+      """
+    And the fourth "license" has the following attributes:
+      """
+      { "expiry": "2022-05-10T13:00:00.000Z" }
+      """
+    And the fifth "license" has the following attributes:
+      """
+      { "expiry": "2022-08-01T12:00:00.000Z" }
+      """
+    And time is frozen at "2022-06-10T13:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?expired[in]=31d"
+    Then the response status should be "200"
+    And the response body should be an array with 2 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves all licenses expired before a timestamp (ISO)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "2022-06-10T12:00:00.000Z" }
+      """
+    And the second "license" has the following attributes:
+      """
+      { "expiry": null }
+      """
+    And the third "license" has the following attributes:
+      """
+      { "expiry": "2022-01-10T12:00:00.000Z" }
+      """
+    And the fourth "license" has the following attributes:
+      """
+      { "expiry": "2022-05-10T13:00:00.000Z" }
+      """
+    And the fifth "license" has the following attributes:
+      """
+      { "expiry": "2022-08-01T12:00:00.000Z" }
+      """
+    And time is frozen at "2022-06-10T13:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?expired[before]=2022-05-10T13:00:01.000Z"
+    Then the response status should be "200"
+    And the response body should be an array with 2 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves all licenses expired after a timestamp (unix)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "2022-06-10T12:00:00.000Z" }
+      """
+    And the second "license" has the following attributes:
+      """
+      { "expiry": null }
+      """
+    And the third "license" has the following attributes:
+      """
+      { "expiry": "2022-01-10T12:00:00.000Z" }
+      """
+    And the fourth "license" has the following attributes:
+      """
+      { "expiry": "2022-05-10T13:00:00.000Z" }
+      """
+    And the fifth "license" has the following attributes:
+      """
+      { "expiry": "2022-08-01T12:00:00.000Z" }
+      """
+    And time is frozen at "2022-06-10T13:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?expired[after]=1652313600"
+    Then the response status should be "200"
+    And the response body should be an array with 1 "license"
+    And time is unfrozen
+
+  Scenario: Admin retrieves all licenses expired on a specific date
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "2022-06-09T00:00:00.000Z" }
+      """
+    And the second "license" has the following attributes:
+      """
+      { "expiry": null }
+      """
+    And the third "license" has the following attributes:
+      """
+      { "expiry": "2022-06-09T23:59:59.000Z" }
+      """
+    And the fourth "license" has the following attributes:
+      """
+      { "expiry": "2022-06-10T00:00:00.000Z" }
+      """
+    And the fifth "license" has the following attributes:
+      """
+      { "expiry": "2022-06-09T12:00:00.000Z" }
+      """
+    And time is frozen at "2022-06-10T13:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?expired[on]=2022-06-09"
+    Then the response status should be "200"
+    And the response body should be an array with 3 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves all licenses expired on an invalid date
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "2022-06-09T00:00:00.000Z" }
+      """
+    And the second "license" has the following attributes:
+      """
+      { "expiry": null }
+      """
+    And the third "license" has the following attributes:
+      """
+      { "expiry": "2022-06-09T23:59:59.000Z" }
+      """
+    And the fourth "license" has the following attributes:
+      """
+      { "expiry": "2022-06-10T00:00:00.000Z" }
+      """
+    And the fifth "license" has the following attributes:
+      """
+      { "expiry": "2022-06-09T12:00:00.000Z" }
+      """
+    And time is frozen at "2022-06-10T13:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?expired[on]=invalid"
+    Then the response status should be "200"
+    And the response body should be an array with 0 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with activity inside the last 30 days (simple ISO)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[inside]=30d"
+    Then the response status should be "200"
+    And the response body should be an array with 3 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with activity inside the last 1 day, 5 hours, 59 minutes, 59 seconds (complex ISO)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[inside]=P1DT5H59M59S"
+    Then the response status should be "200"
+    And the response body should be an array with 2 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with activity outside the last 30 days (simple ISO)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[outside]=30d"
+    Then the response status should be "200"
+    And the response body should be an array with 2 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with activity outside the last 1 day, 5 hours, 59 minutes, 59 seconds (complex ISO)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[outside]=P1DT5H59M59S"
+    Then the response status should be "200"
+    And the response body should be an array with 3 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with activity outside the last 30 days (simple ISO)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[outside]=30d"
+    Then the response status should be "200"
+    And the response body should be an array with 2 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with activity after a specific date (ISO)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[after]=2024-04-21T00:00:00.000Z"
+    Then the response status should be "200"
+    And the response body should be an array with 4 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with activity after a specific date (unix)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[after]=1713657600"
+    Then the response status should be "200"
+    And the response body should be an array with 4 "licenses"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with activity before a specific date (ISO)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[before]=2024-04-21T00:00:00.000Z"
+    Then the response status should be "200"
+    And the response body should be an array with 1 "license"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with activity before a specific date (unix)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[before]=1713657600"
+    Then the response status should be "200"
+    And the response body should be an array with 1 "license"
+    And time is unfrozen
+
+  Scenario: Admin retrieves licenses with an invalid activity filter
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 5 "licenses"
+    # New, active
+    And the first "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-22T23:59:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-09-23T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Inactive, expiring
+    And the second "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-07-22T00:00:00.000Z",
+        "lastValidatedAt": null,
+        "expiry": "2024-10-22T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, expiring
+    And the third "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-7-22T00:00:00.000Z",
+        "lastValidatedAt": "2024-10-22T00:00:00.000Z",
+        "expiry": "2024-10-21T00:00:00.000Z",
+        "suspended": false
+      }
+      """
+    # Old, active, suspended
+    And the fourth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2024-10-19T20:00:00.000Z",
+        "lastCheckOutAt": "2024-10-21T00:00:00.000Z",
+        "expiry": "2023-10-23T00:00:00.000Z",
+        "suspended": true
+      }
+      """
+    # Old, inactive
+    And the fifth "license" has the following attributes:
+      """
+      {
+        "createdAt": "2022-10-23T00:00:00.000Z",
+        "lastValidatedAt": "2023-10-23T00:00:00.000Z",
+        "expiry": null,
+        "suspended": false
+      }
+      """
+    And time is frozen at "2024-10-23T00:00:00.000Z"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses?activity[invalid]=1y"
     Then the response status should be "200"
     And the response body should be an array with 0 "licenses"
     And time is unfrozen

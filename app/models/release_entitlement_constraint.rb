@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class ReleaseEntitlementConstraint < ApplicationRecord
+  include Keygen::PortableClass
   include Environmental
   include Accountable
   include Limitable
@@ -32,7 +33,7 @@ class ReleaseEntitlementConstraint < ApplicationRecord
     # association params, so this adds better error messaging vs a plain
     # 409 Conflict error via the unique index violation.
     if release.constraints_attributes_assigned?
-      count = release.constraints.count { _1.entitlement_id == constraint.entitlement_id }
+      count = release.constraints.count { it.entitlement_id == constraint.entitlement_id }
 
       constraint.errors.add(:entitlement, :conflict, message: 'is duplicated') if
         count > 1
@@ -62,7 +63,7 @@ class ReleaseEntitlementConstraint < ApplicationRecord
 
   scope :for_user, -> user {
     joins(product: %i[licenses])
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(
         product: { distribution_strategy: ['LICENSED', nil] },
         licenses: { id: License.for_user(user) },
@@ -70,13 +71,13 @@ class ReleaseEntitlementConstraint < ApplicationRecord
       .distinct
       .union(open)
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
 
   scope :for_license, -> license {
     joins(product: %i[licenses])
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(
         product: { distribution_strategy: ['LICENSED', nil] },
         licenses: { id: license },
@@ -84,27 +85,27 @@ class ReleaseEntitlementConstraint < ApplicationRecord
       .distinct
       .union(open)
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
 
   scope :licensed, -> {
     joins(:product)
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(product: { distribution_strategy: ['LICENSED', nil] })
       .distinct
   }
 
   scope :open, -> {
     joins(:product)
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(product: { distribution_strategy: 'OPEN' })
       .distinct
   }
 
   scope :closed, -> {
     joins(:product)
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(product: { distribution_strategy: 'CLOSED' })
       .distinct
   }

@@ -30,9 +30,29 @@ Rails.application.configure do
   }
 
   # Disable logging in test environment unless explicitly enabled.
-  unless ENV.key?('RAILS_LOG')
+  unless ENV.true?('TEST_LOG') || ENV.true?('DEBUG')
     config.logger    = Logger.new(nil)
     config.log_level = :fatal
+  else
+    config.log_file_size = nil # no log file limit since we clear every run
+
+    # add test number to all logs so that things are easier to debug
+    config.logger = case config.logger
+                    in ActiveSupport::TaggedLogging
+                      config.logger # already a tagged logger
+                    in nil
+                      ActiveSupport::TaggedLogging.new(
+                        ActiveSupport::Logger.new(Rails.root / "log" / "#{Rails.env}.log"),
+                      )
+                    in ActiveSupport::Logger | Logger
+                      ActiveSupport::TaggedLogging.new(
+                        config.logger,
+                      )
+                    end
+
+    config.logger.push_tags(
+      "parallel_tests:#{ENV['TEST_ENV_NUMBER']}",
+    )
   end
 
   # Enable/disable caching with redis.
@@ -107,9 +127,31 @@ Rails.application.configure do
     #              we're not eager loading anything.
     Bullet.unused_eager_loading_enable = false
   end
+
+  # FIXME(ezekg) make sure log subscribers use the same tagged logger
+  config.after_initialize do
+    ActiveSupport::LogSubscriber.logger =
+    ActiveRecord::Base.logger           =
+    ActionController::Base.logger       = Rails.logger
+  end
 end
 
 # Speed up tests by disabling the WAL.
 ActiveSupport.on_load :active_record_postgresqladapter do
   self.create_unlogged_tables = true
+end
+
+# make sure our outputs are fully flushed after tests
+at_exit do
+  exit_code = $?&.exitstatus || 0
+
+  $stderr.flush # flush output buffers
+  $stdout.flush
+
+  unless exit_code.zero?
+    warn "exit: error=#{$!.class} message=#{$!.message.inspect}" if $!
+    warn "exit: code=#{exit_code}"
+  end
+
+  $stderr.flush # flush last buffer
 end

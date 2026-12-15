@@ -132,6 +132,256 @@ Feature: List release artifacts
     Then the response status should be "200"
     And the response body should be an array with 3 "artifacts"
 
+  Scenario: Admin retrieves an offset-paginated list of artifacts
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[number]=4&page[size]=5"
+    Then the response status should be "200"
+    And the response body should be an array with 4 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[number]=4&page[size]=5",
+        "prev": "/v1/accounts/test1/artifacts?page[number]=3&page[size]=5",
+        "first": "/v1/accounts/test1/artifacts?page[number]=1&page[size]=5",
+        "meta": {
+          "pages": 4,
+          "count": 19
+        }
+      }
+      """
+    And the response should contain a valid signature header for "test1"
+
+  Scenario: Admin retrieves an offset-paginated list of artifacts with a page size that is too high
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[number]=1&page[size]=250"
+    Then the response status should be "400"
+
+  Scenario: Admin retrieves an offset-paginated list of artifacts with a page size that is too low
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[number]=1&page[size]=-250"
+    Then the response status should be "400"
+
+  Scenario: Admin retrieves an offset-paginated list of artifacts with an invalid page number (negative)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[number]=-1&page[size]=10"
+    Then the response status should be "400"
+
+  Scenario: Admin retrieves an offset-paginated list of artifacts with an invalid page number (type)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page%5Bnumber%5D%3D=0"
+    Then the response status should be "400"
+
+  Scenario: Admin retrieves an offset-paginated list of artifacts with a page number that is too high
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[number]=101&page[size]=100"
+    Then the response status should be "400"
+
+  Scenario: Admin retrieves an offset-paginated list of artifacts with a page number that is too low
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[number]=0&page[size]=100"
+    Then the response status should be "400"
+
+  Scenario: Admin retrieves a keyset-paginated list of artifacts (first page)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]="
+    Then the response status should be "200"
+    And the response body should be an array with 5 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[cursor]=&page[size]=5",
+        "next": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-5]&page[size]=5"
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of artifacts (next page)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]=$artifacts[-5]"
+    Then the response status should be "200"
+    And the response body should be an array with 5 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-5]&page[size]=5",
+        "next": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-10]&page[size]=5"
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of artifacts (last page)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 19 "artifacts"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]=$artifacts[-15]"
+    Then the response status should be "200"
+    And the response body should be an array with 4 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-15]&page[size]=5",
+        "next": null
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of artifacts (no results)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]="
+    Then the response status should be "200"
+    And the response body should be an array with 0 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[cursor]=&page[size]=5",
+        "next": null
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of artifacts (nonexistent cursor)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]=52a26820-0caa-4bac-9ff1-27bb6ec77ac4"
+    Then the response status should be "200"
+    And the response body should be an array with 0 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[cursor]=52a26820-0caa-4bac-9ff1-27bb6ec77ac4&page[size]=5",
+        "next": null
+      }
+      """
+
+  Scenario: Admin retrieves a keyset-paginated list of artifacts (invalid cursor)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]=foo"
+    Then the response status should be "400"
+    And the response body should be an array of 1 errors
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Bad request",
+        "detail": "page cursor must be a valid UUID (got \"foo\")",
+        "source": {
+          "parameter": "page[cursor]"
+        }
+      }
+      """
+
+  Scenario: License retrieves a keyset-paginated list of artifacts (first page)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for the last "product"
+    And the current account has 1 "release" for the last "product"
+    And the current account has 19 "artifacts" for the last "release"
+    And the current account has 1 "license" for the last "policy"
+    And I am a license of account "test1"
+    And I authenticate with my key
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]="
+    Then the response status should be "200"
+    And the response body should be an array with 5 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[cursor]=&page[size]=5",
+        "next": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-5]&page[size]=5"
+      }
+      """
+
+  Scenario: License retrieves a keyset-paginated list of artifacts (next page)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for the last "product"
+    And the current account has 1 "release" for the last "product"
+    And the current account has 19 "artifacts" for the last "release"
+    And the current account has 1 "license" for the last "policy"
+    And I am a license of account "test1"
+    And I authenticate with my key
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]=$artifacts[-5]"
+    Then the response status should be "200"
+    And the response body should be an array with 5 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-5]&page[size]=5",
+        "next": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-10]&page[size]=5"
+      }
+      """
+
+  Scenario: License retrieves a keyset-paginated list of constrained artifacts (first page)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for the last "product"
+    And the current account has 1 constrained "release" for the last "product"
+    And the current account has 19 "artifacts" for the last "release"
+    And the current account has 1 entitled "license" for the last "policy"
+    And I am a license of account "test1"
+    And I authenticate with my key
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]="
+    Then the response status should be "200"
+    And the response body should be an array with 5 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[cursor]=&page[size]=5",
+        "next": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-5]&page[size]=5"
+      }
+      """
+
+  Scenario: License retrieves a keyset-paginated list of constrained artifacts (next page)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for the last "product"
+    And the current account has 1 constrained "release" for the last "product"
+    And the current account has 19 "artifacts" for the last "release"
+    And the current account has 1 entitled "license" for the last "policy"
+    And I am a license of account "test1"
+    And I authenticate with my key
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts?page[size]=5&page[cursor]=$artifacts[-5]"
+    Then the response status should be "200"
+    And the response body should be an array with 5 "artifacts"
+    And the response body should contain the following links:
+      """
+      {
+        "self": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-5]&page[size]=5",
+        "next": "/v1/accounts/test1/artifacts?page[cursor]=$artifacts[-10]&page[size]=5"
+      }
+      """
+
   @ce
   Scenario: Environment retrieves their release artifacts (isolated)
     Given the current account is "test1"
@@ -1753,7 +2003,7 @@ Feature: List release artifacts
   Scenario: License retrieves their artifacts with an expired license (REVOKE_ACCESS)
     Given the current account is "test1"
     And the current account has 1 "product"
-    And the current account has 3 "releases" for the last "product"
+    And the current account has 4 "releases" for the last "product"
     And the first "release" has the following attributes:
       """
       { "createdAt": "2024-04-01T00:00:00Z" }
@@ -1765,6 +2015,13 @@ Feature: List release artifacts
     And the third "release" has the following attributes:
       """
       { "createdAt": "2024-04-03T00:00:00Z" }
+      """
+    And the fourth "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "2024-04-01T00:00:00Z",
+        "createdAt": "2024-04-03T00:00:00Z"
+      }
       """
     And the current account has 1 "artifact" for each "release"
     And the current account has 1 "policy" for the last "product"
@@ -1785,7 +2042,7 @@ Feature: List release artifacts
   Scenario: License retrieves their artifacts with an expired license (RESTRICT_ACCESS)
     Given the current account is "test1"
     And the current account has 1 "product"
-    And the current account has 3 "releases" for the last "product"
+    And the current account has 4 "releases" for the last "product"
     And the first "release" has the following attributes:
       """
       { "createdAt": "2024-04-01T00:00:00Z" }
@@ -1797,6 +2054,13 @@ Feature: List release artifacts
     And the third "release" has the following attributes:
       """
       { "createdAt": "2024-04-03T00:00:00Z" }
+      """
+    And the fourth "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "2024-04-01T00:00:00Z",
+        "createdAt": "2024-04-03T00:00:00Z"
+      }
       """
     And the current account has 1 "artifact" for each "release"
     And the current account has 1 "policy" for the last "product"
@@ -1813,12 +2077,12 @@ Feature: List release artifacts
     And I authenticate with my key
     When I send a GET request to "/accounts/test1/artifacts"
     Then the response status should be "200"
-    And the response body should be an array with 2 "artifacts"
+    And the response body should be an array with 3 "artifacts"
 
   Scenario: License retrieves their artifacts with an expired license (MAINTAIN_ACCESS)
     Given the current account is "test1"
     And the current account has 1 "product"
-    And the current account has 3 "releases" for the last "product"
+    And the current account has 4 "releases" for the last "product"
     And the first "release" has the following attributes:
       """
       { "createdAt": "2024-04-01T00:00:00Z" }
@@ -1830,6 +2094,13 @@ Feature: List release artifacts
     And the third "release" has the following attributes:
       """
       { "createdAt": "2024-04-03T00:00:00Z" }
+      """
+    And the fourth "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "2024-04-01T00:00:00Z",
+        "createdAt": "2024-04-03T00:00:00Z"
+      }
       """
     And the current account has 1 "artifact" for each "release"
     And the current account has 1 "policy" for the last "product"
@@ -1846,12 +2117,12 @@ Feature: List release artifacts
     And I authenticate with my key
     When I send a GET request to "/accounts/test1/artifacts"
     Then the response status should be "200"
-    And the response body should be an array with 2 "artifacts"
+    And the response body should be an array with 3 "artifacts"
 
   Scenario: License retrieves their artifacts with an expired license (ALLOW_ACCESS)
     Given the current account is "test1"
     And the current account has 1 "product"
-    And the current account has 3 "releases" for the last "product"
+    And the current account has 4 "releases" for the last "product"
     And the first "release" has the following attributes:
       """
       { "createdAt": "2024-04-01T00:00:00Z" }
@@ -1863,6 +2134,13 @@ Feature: List release artifacts
     And the third "release" has the following attributes:
       """
       { "createdAt": "2024-04-03T00:00:00Z" }
+      """
+    And the fourth "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "2024-04-01T00:00:00Z",
+        "createdAt": "2024-04-03T00:00:00Z"
+      }
       """
     And the current account has 1 "artifact" for each "release"
     And the current account has 1 "policy" for the last "product"
@@ -1879,13 +2157,13 @@ Feature: List release artifacts
     And I authenticate with my key
     When I send a GET request to "/accounts/test1/artifacts"
     Then the response status should be "200"
-    And the response body should be an array with 3 "artifacts"
+    And the response body should be an array with 4 "artifacts"
 
   Scenario: User retrieves their artifacts with an expired license (REVOKE_ACCESS)
     Given the current account is "test1"
     And the current account has 1 "user"
     And the current account has 2 "products"
-    And the current account has 3 "releases" for the first "product"
+    And the current account has 4 "releases" for the first "product"
     And the current account has 5 "releases" for the second "product"
     And the first "release" has the following attributes:
       """
@@ -1898,6 +2176,13 @@ Feature: List release artifacts
     And the third "release" has the following attributes:
       """
       { "createdAt": "2024-04-03T00:00:00Z" }
+      """
+    And the fourth "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "2024-04-01T00:00:00Z",
+        "createdAt": "2024-04-03T00:00:00Z"
+      }
       """
     And the current account has 1 "artifact" for each "release"
     And the current account has 1 "policy" for the first "product"
@@ -1923,7 +2208,7 @@ Feature: List release artifacts
     Given the current account is "test1"
     And the current account has 1 "user"
     And the current account has 2 "products"
-    And the current account has 3 "releases" for the first "product"
+    And the current account has 4 "releases" for the first "product"
     And the current account has 5 "releases" for the second "product"
     And the first "release" has the following attributes:
       """
@@ -1936,6 +2221,13 @@ Feature: List release artifacts
     And the third "release" has the following attributes:
       """
       { "createdAt": "2024-04-03T00:00:00Z" }
+      """
+    And the fourth "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "2024-04-01T00:00:00Z",
+        "createdAt": "2024-04-03T00:00:00Z"
+      }
       """
     And the current account has 1 "artifact" for each "release"
     And the current account has 1 "policy" for the first "product"
@@ -1955,13 +2247,13 @@ Feature: List release artifacts
     And I use an authentication token
     When I send a GET request to "/accounts/test1/artifacts"
     Then the response status should be "200"
-    And the response body should be an array with 7 "artifacts"
+    And the response body should be an array with 8 "artifacts"
 
   Scenario: User retrieves their artifacts with an expired license (MAINTAIN_ACCESS)
     Given the current account is "test1"
     And the current account has 1 "user"
     And the current account has 2 "products"
-    And the current account has 3 "releases" for the first "product"
+    And the current account has 4 "releases" for the first "product"
     And the current account has 5 "releases" for the second "product"
     And the first "release" has the following attributes:
       """
@@ -1974,6 +2266,13 @@ Feature: List release artifacts
     And the third "release" has the following attributes:
       """
       { "createdAt": "2024-04-03T00:00:00Z" }
+      """
+    And the fourth "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "2024-04-01T00:00:00Z",
+        "createdAt": "2024-04-03T00:00:00Z"
+      }
       """
     And the current account has 1 "artifact" for each "release"
     And the current account has 1 "policy" for the first "product"
@@ -1993,13 +2292,13 @@ Feature: List release artifacts
     And I use an authentication token
     When I send a GET request to "/accounts/test1/artifacts"
     Then the response status should be "200"
-    And the response body should be an array with 7 "artifacts"
+    And the response body should be an array with 8 "artifacts"
 
   Scenario: User retrieves their artifacts with an expired license (ALLOW_ACCESS)
     Given the current account is "test1"
     And the current account has 1 "user"
     And the current account has 2 "products"
-    And the current account has 3 "releases" for the first "product"
+    And the current account has 4 "releases" for the first "product"
     And the current account has 5 "releases" for the second "product"
     And the first "release" has the following attributes:
       """
@@ -2012,6 +2311,13 @@ Feature: List release artifacts
     And the third "release" has the following attributes:
       """
       { "createdAt": "2024-04-03T00:00:00Z" }
+      """
+    And the fourth "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "2024-04-01T00:00:00Z",
+        "createdAt": "2024-04-03T00:00:00Z"
+      }
       """
     And the current account has 1 "artifact" for each "release"
     And the current account has 1 "policy" for the first "product"
@@ -2031,4 +2337,4 @@ Feature: List release artifacts
     And I use an authentication token
     When I send a GET request to "/accounts/test1/artifacts"
     Then the response status should be "200"
-    And the response body should be an array with 8 "artifacts"
+    And the response body should be an array with 9 "artifacts"

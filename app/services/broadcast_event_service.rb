@@ -10,24 +10,28 @@ class BroadcastEventService < BaseService
 
   def call
     events.each do |event|
-      begin
-        RecordMetricService.call(metric: event, account: account, resource: resource)
-      rescue => e
-        Keygen.logger.exception(e)
+      event_type = Rails.cache.fetch(EventType.cache_key(event), skip_nil: true, expires_in: 1.day) do
+        EventType.find_or_create_by!(event:)
       end
 
-      # NOTE(ezekg) These current attributes could be nil if e.g. the event is being
-      #             generated via a background job like MachineHeartbeatWorker.
-      account_id      = Current.account&.id || account.id
-      environment_id  = Current.environment&.id || (resource.environment&.id if resource.respond_to?(:environment))
-      resource_type   = Current.resource&.class&.name || resource.class.name
-      resource_id     = Current.resource&.id || resource.id
-      bearer_type     = Current.bearer&.class&.name
-      bearer_id       = Current.bearer&.id
-      request_id      = Current.request_id
-      idempotency_key = SecureRandom.hex
+      # NB(ezekg) use the current environment when available, otherwise fallback
+      #           to the resource's environment
+      environment = Current.environment || (resource.environment if resource.respond_to?(:environment))
 
       begin
+        idempotency_key = SecureRandom.hex
+        account_id      = Current.account_id || account.id
+        environment_id  = Current.environment_id || environment&.id
+        resource_type   = Current.resource_type || resource.class.name
+        resource_id     = Current.resource_id || resource.id
+        event_type_id   = event_type.id
+
+        # NB(ezekg) these current attributes could be nil if e.g. the event is being
+        #           generated via a background job like MachineHeartbeatWorker
+        bearer_type     = Current.bearer_type
+        bearer_id       = Current.bearer_id
+        request_id      = Current.request_id
+
         Keygen.ee do |license|
           next unless
             license.entitled?(:event_logs)
@@ -38,10 +42,10 @@ class BroadcastEventService < BaseService
           metadata =
             case event
             when /^release\.upgraded$/
-              { prev: meta[:current], next: meta[:next] }
+              { product: resource.product_id, package: resource.package_id, prev: meta[:current], next: meta[:next] }
             when /^artifact\.downloaded$/,
-                /^release\.downloaded$/
-              { version: resource.version }
+                 /^release\.downloaded$/
+              { product: resource.product_id, package: resource.package_id, version: resource.version }
             when /^license\.validation\./
               { code: meta[:code] }
             when /\.updated$/
@@ -53,16 +57,20 @@ class BroadcastEventService < BaseService
             end
 
           EventLogWorker.perform_async(
-            event,
-            account_id,
-            resource_type,
-            resource_id,
-            bearer_type,
-            bearer_id,
-            request_id,
-            idempotency_key,
-            metadata.to_json,
-            environment_id,
+            'id' => SecureRandom.uuid_v7,
+            'event_type_id' => event_type_id,
+            'account_id' => account_id,
+            'environment_id' => environment_id,
+            'idempotency_key' => idempotency_key,
+            'created_date' => Date.today.iso8601,
+            'created_at' => Time.current.iso8601(6),
+            'resource_type' => resource_type,
+            'resource_id' => resource_id,
+            'whodunnit_type' => bearer_type,
+            'whodunnit_id' => bearer_id,
+            'request_log_id' => request_id,
+            'metadata' => metadata.as_json,
+            'ttl' => account.event_log_retention_duration&.to_i,
           )
         end
 
@@ -79,28 +87,14 @@ class BroadcastEventService < BaseService
         Keygen.logger.exception(e)
       end
 
-      # Append meta to options for resource payload and serialize
-      # for the async event creation worker
-      begin
-        options = {}
-        options.merge!(meta: meta.transform_keys { |k| k.to_s.camelize(:lower) }) unless
-          meta.nil?
-
-        payload = Keygen::JSONAPI::Renderer.new(account:, api_version: CURRENT_API_VERSION, context: :webhook)
-                                           .render(resource, options)
-                                           .to_json
-
-        CreateWebhookEventsWorker.perform_async(
-          event,
-          account_id,
-          payload,
-          environment_id,
-        )
-      rescue => e
-        Keygen.logger.exception(e)
-
-        raise e
-      end
+      # broadcast the event to all relevant endpoints
+      BroadcastWebhookService.call(
+        event:,
+        account:,
+        environment:,
+        resource:,
+        meta:,
+      )
     end
   end
 

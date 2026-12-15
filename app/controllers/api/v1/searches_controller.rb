@@ -2,22 +2,35 @@
 
 module Api::V1
   class SearchesController < Api::V1::BaseController
+    use_read_replica
+    use_clickhouse if: :clickhouse_query?
+
     class UnsupportedSearchTypeError < StandardError; end
     class EmptyQueryError < StandardError; end
 
     SEARCH_MIN_QUERY_SIZE = 3.freeze
     SEARCH_OPS            = %i[AND OR].freeze
     SEARCH_MODELS         = [
-      Entitlement.name,
-      RequestLog.name,
-      Product.name,
-      Policy.name,
-      License.name,
-      Machine.name,
-      User.name,
-      Release.name,
-      Group.name,
+      'Entitlement',
+      'RequestLog',
+      'Product',
+      'Policy',
+      'License',
+      'Machine',
+      'User',
+      'Release',
+      'ReleasePackage',
+      'ReleaseArtifact',
+      'ReleaseArch',
+      'ReleasePlatform',
+      'Group',
     ].freeze
+    SEARCH_MAPPING        = {
+      'packages'  => 'ReleasePackage',
+      'artifacts' => 'ReleaseArtifact',
+      'arches'    => 'ReleaseArch',
+      'platforms' => 'ReleasePlatform',
+    }.freeze
 
     before_action :scope_to_current_account!
     before_action :require_active_subscription!
@@ -35,10 +48,7 @@ module Api::V1
     def search
       query, type = search_meta.fetch_values(:query, :type)
       op          = search_meta.fetch(:op) { :and }.to_s.upcase.to_sym
-      model       = type.underscore.classify.safe_constantize
-
-      raise UnsupportedSearchTypeError if
-        model.nil?
+      model_name  = SEARCH_MAPPING.fetch(type.underscore.pluralize) { type.underscore.classify }
 
       raise EmptyQueryError if
         query.empty?
@@ -47,32 +57,28 @@ module Api::V1
         SEARCH_OPS.include?(op)
 
       raise UnsupportedSearchTypeError unless
-        SEARCH_MODELS.include?(model.name)
+        SEARCH_MODELS.include?(model_name)
+
+      model = model_name.safe_constantize
+
+      raise UnsupportedSearchTypeError if
+        model.nil?
 
       raise UnsupportedSearchTypeError unless
-        current_account.associated_to?(type.underscore.pluralize)
+        model < Accountable
 
       authorize! model,
         with: SearchPolicy
 
-      scope = model.where(account: current_account)
+      Keygen.logger.info { "[searches.search] account_id=#{current_account.id} search_type=#{type} search_query=#{query} search_op=#{op}" }
 
-      # Special cases for certain models
-      case
-      when model == RequestLog
-        start_date = 30.days.ago.beginning_of_day
-        end_date   = Time.current
-
-        # Limit request log searches to last 30 days to improve perf
-        scope = scope.where('request_logs.created_at >= :start_date AND request_logs.created_at <= :end_date', start_date: start_date, end_date: end_date)
-      end
-
-      Keygen.logger.info "[searches.search] account_id=#{current_account.id} search_type=#{type} search_query=#{query} search_op=#{op}"
+      base_scope    = model.for_account(current_account)
+      search_scopes = []
 
       query.each do |key, value|
         attribute = key.to_s.underscore.parameterize(separator: '_')
 
-        unless scope.respond_to?("search_#{attribute}")
+        unless base_scope.respond_to?("search_#{attribute}")
           return render_bad_request(
             detail: "search query '#{attribute.camelize(:lower)}' is not supported for resource type '#{type.camelize(:lower)}'",
             source: { pointer: "/meta/query/#{attribute.camelize(:lower)}" }
@@ -97,14 +103,7 @@ module Api::V1
             )
           end
 
-          case op
-          when :AND
-            scope = scope.search_metadata(value)
-          when :OR
-            scope = scope.or(scope.search_metadata(value))
-          else
-            scope = scope.none
-          end
+          search_scopes << base_scope.search_metadata(value)
         else
           if value.is_a?(String) && value.size < SEARCH_MIN_QUERY_SIZE
             return render_bad_request(
@@ -113,14 +112,16 @@ module Api::V1
             )
           end
 
-          case op
-          when :AND
-            scope = scope.send("search_#{attribute}", value)
-          when :OR
-            scope = scope.or(scope.send("search_#{attribute}", value))
-          else
-            scope = scope.none
-          end
+          search_scopes << base_scope.send("search_#{attribute}", value)
+        end
+      end
+
+      # reduce scopes into a single scope according to operator
+      scope = search_scopes.reduce do |res, scp|
+        case op
+        when :AND then res.merge(scp)
+        when :OR  then res.union(scp)
+        else           res.none
         end
       end
 
@@ -128,13 +129,19 @@ module Api::V1
       authorize! search_results,
         to: :index?
 
-      Keygen.logger.info "[searches.search] account_id=#{current_account.id} search_results=#{search_results.count}"
+      Keygen.logger.info { "[searches.search] account_id=#{current_account.id} search_results=#{search_results.count}" }
 
       render jsonapi: search_results
     rescue UnsupportedSearchTypeError
       render_bad_request(detail: "search type '#{type.camelize(:lower)}' is not supported", source: { pointer: "/meta/type" })
     rescue EmptyQueryError
       render_bad_request(detail: "search query is required", source: { pointer: "/meta/query" })
+    end
+
+    def clickhouse_query?
+      type = params.dig(:meta, :type)
+
+      type in 'request-log'
     end
   end
 end

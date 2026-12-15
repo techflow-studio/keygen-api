@@ -33,7 +33,7 @@ Feature: Machine checkout actions
     When I send a POST request to "/accounts/test1/machines/$0/actions/check-out"
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous performs a machine checkout (GET)
@@ -43,7 +43,7 @@ Feature: Machine checkout actions
     When I send a GET request to "/accounts/test1/machines/$0/actions/check-out"
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with defaults (POST)
@@ -96,7 +96,7 @@ Feature: Machine checkout actions
       { "lastCheckOutAt": "2022-10-16T14:52:48.000Z" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -104,8 +104,7 @@ Feature: Machine checkout actions
     Given time is frozen at "2022-10-16T14:52:48.000Z"
     And the current account is "test1"
     And the current account has 1 "webhook-endpoint"
-    And the current account has 1 "machine"
-    And the last "machine" has the following attributes:
+    And the current account has 1 "machine" with the following attributes:
       """
       { "id": "dc664944-c4e3-49a5-a3f8-a8804ffd804d" }
       """
@@ -134,7 +133,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -166,7 +165,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -195,7 +194,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -227,7 +226,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -256,7 +255,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -276,7 +275,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response body should be a "machine-file" with a certificate signed using "ed25519"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout using Ed25519 (GET)
@@ -295,7 +294,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response should be a "MACHINE" certificate signed using "ed25519"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout using RSA-PSS (POST)
@@ -314,7 +313,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response body should be a "machine-file" with a certificate signed using "rsa-pss-sha256"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout using RSA-PSS (GET)
@@ -333,7 +332,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response should be a "MACHINE" certificate signed using "rsa-pss-sha256"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout using RSA (POST)
@@ -352,7 +351,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response body should be a "machine-file" with a certificate signed using "rsa-sha256"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout using RSA (GET)
@@ -371,7 +370,200 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response should be a "MACHINE" certificate signed using "rsa-sha256"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a machine checkout using ECDSA (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policy"
+    And the last "policy" has the following attributes:
+      """
+      { "scheme": "ECDSA_P256_SIGN" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And the current account has 1 "machine" for the last "license"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out"
+    Then the response status should be "200"
+    And the response body should be a "machine-file" with a certificate signed using "ecdsa-p256"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a machine checkout using ECDSA (GET)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policy"
+    And the last "policy" has the following attributes:
+      """
+      { "scheme": "ECDSA_P256_SIGN" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And the current account has 1 "machine" for the last "license"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out"
+    Then the response status should be "200"
+    And the response should be a "MACHINE" certificate signed using "ecdsa-p256"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a machine checkout with a custom algorithm (POST)
+    Given time is frozen at "2022-10-16T14:52:48.000Z"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "machine"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out" with the following:
+      """
+      { "meta": { "algorithm": "aes-256-gcm+ecdsa-p256" } }
+      """
+    Then the response status should be "200"
+    And the response body should be a "machine-file" with a certificate signed using "ecdsa-p256"
+    And the response body should be a "machine-file" with the following encrypted certificate data:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "id": "$machines[0]"
+        }
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+    And time is unfrozen
+
+  Scenario: Admin performs a machine checkout with a custom algorithm (GET)
+    Given time is frozen at "2022-10-16T14:52:48.000Z"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policy" with the following:
+      """
+      { "scheme": "ED25519_SIGN" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And the current account has 1 "machine" for the last "license"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?algorithm=base64%2Brsa-pss-sha256"
+    Then the response status should be "200"
+    And the response should be a "MACHINE" certificate signed using "rsa-pss-sha256"
+    And the response should be a "MACHINE" certificate with the following encoded data:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "id": "$machines[0]"
+        }
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+    And time is unfrozen
+
+  Scenario: Admin performs a machine checkout with an invalid encoding algorithm (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "machine"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out" with the following:
+      """
+      { "meta": { "algorithm": "foo+ed25519" } }
+      """
+    Then the response status should be "400"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Bad request",
+        "detail": "invalid encoding algorithm",
+        "code": "CHECKOUT_ALGORITHM_INVALID",
+        "source": {
+          "parameter": "algorithm"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a machines checkout with an invalid signing algorithm (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "machine"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out" with the following:
+      """
+      { "meta": { "algorithm": "base64+foo" } }
+      """
+    Then the response status should be "400"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Bad request",
+        "detail": "invalid signing algorithm",
+        "code": "CHECKOUT_ALGORITHM_INVALID",
+        "source": {
+          "parameter": "algorithm"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a machine checkout with a nil algorithm (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "machine"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out" with the following:
+      """
+      { "meta": { "algorithm": null } }
+      """
+    Then the response status should be "200"
+    And the response body should be a "machine-file" with a certificate signed using "ed25519"
+    And the response body should be a "machine-file" with the following encoded certificate data:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "id": "$machines[0]"
+        }
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a machine checkout with an empty algorithm (GET)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "machine"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?algorithm="
+    Then the response status should be "200"
+    And the response should be a "MACHINE" certificate signed using "ed25519"
+    And the response should be a "MACHINE" certificate with the following encoded data:
+      """
+      {
+        "data": {
+          "type": "machines",
+          "id": "$machines[0]"
+        }
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a custom TTL (POST)
@@ -397,7 +589,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -421,7 +613,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -446,7 +638,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with an empty TTL (GET)
@@ -467,7 +659,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a TTL that is too short (POST)
@@ -493,7 +685,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a TTL that is too short (GET)
@@ -516,57 +708,59 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: Admin performs a machine checkout with a TTL that is too long (POST)
-    Given the current account is "test1"
+  Scenario: Admin performs a machine checkout with a TTL that is very long (POST)
+    Given time is frozen at "2022-10-16T14:52:48.000Z"
+    And the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "machine"
     And I am an admin of account "test1"
     And I use an authentication token
     When I send a POST request to "/accounts/test1/machines/$0/actions/check-out" with the following:
       """
-      { "meta": { "ttl": 31556953 } }
+      { "meta": { "ttl": 189341712 } }
       """
-    Then the response status should be "400"
-    And the first error should have the following properties:
+    Then the response status should be "200"
+    And the response body should be a "machine-file" with the following encoded certificate data:
       """
       {
-        "title": "Bad request",
-        "detail": "must be less than or equal to 31556952 (1 year)",
-        "code": "CHECKOUT_TTL_INVALID",
-        "source": {
-          "parameter": "ttl"
+        "meta": {
+          "issued": "2022-10-16T14:52:48.000Z",
+          "expiry": "2028-10-16T14:52:48.000Z",
+          "ttl": 189341712
         }
       }
       """
-    And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
+    And time is unfrozen
 
-  Scenario: Admin performs a machine checkout with a TTL that is too long (GET)
-    Given the current account is "test1"
+  Scenario: Admin performs a machine checkout with a TTL that is very long (GET)
+    Given time is frozen at "2022-10-16T14:52:48.000Z"
+    And the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "machine"
     And I am an admin of account "test1"
     And I use an authentication token
-    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?ttl=94670856"
-    Then the response status should be "400"
-    And the first error should have the following properties:
+    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?ttl=189341712"
+    Then the response status should be "200"
+    And the response should be a "MACHINE" certificate with the following encoded data:
       """
       {
-        "title": "Bad request",
-        "detail": "must be less than or equal to 31556952 (1 year)",
-        "code": "CHECKOUT_TTL_INVALID",
-        "source": {
-          "parameter": "ttl"
+        "meta": {
+          "issued": "2022-10-16T14:52:48.000Z",
+          "expiry": "2028-10-16T14:52:48.000Z",
+          "ttl": 189341712
         }
       }
       """
-    And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
+    And time is unfrozen
 
   Scenario: Admin performs a machine checkout with a license include (POST)
     Given the current account is "test1"
@@ -587,7 +781,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a license include (GET)
@@ -609,7 +803,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with an owner include (POST)
@@ -638,7 +832,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with an owner include (GET)
@@ -668,7 +862,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a license owner include (POST)
@@ -699,7 +893,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a license user include (POST, v1.5)
@@ -732,7 +926,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a license users include (POST)
@@ -768,7 +962,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a policy include (POST)
@@ -791,7 +985,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a policy include (POST, v1.4)
@@ -823,7 +1017,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a policy include (POST, v1.3)
@@ -855,7 +1049,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a policy include (POST, v1.1)
@@ -886,7 +1080,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a policy include (GET)
@@ -909,7 +1103,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout a product include (POST)
@@ -936,7 +1130,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout a product include (GET)
@@ -960,7 +1154,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with entitlement includes (POST)
@@ -990,7 +1184,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with entitlement includes (GET)
@@ -1017,7 +1211,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with component includes (POST)
@@ -1043,7 +1237,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with component includes (GET)
@@ -1066,7 +1260,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a group include (POST)
@@ -1094,7 +1288,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a group include (GET)
@@ -1119,7 +1313,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with encrypted includes (POST)
@@ -1153,7 +1347,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -1189,7 +1383,7 @@ Feature: Machine checkout actions
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1220,7 +1414,7 @@ Feature: Machine checkout actions
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1250,7 +1444,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1277,7 +1471,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with encrypted includes (GET)
@@ -1307,7 +1501,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with invalid includes (POST)
@@ -1337,7 +1531,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with invalid includes (GET)
@@ -1364,7 +1558,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with empty includes (POST)
@@ -1383,7 +1577,7 @@ Feature: Machine checkout actions
       { "included": [] }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with empty includes (GET)
@@ -1399,7 +1593,7 @@ Feature: Machine checkout actions
       { "included": [] }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout by fingerprint (POST)
@@ -1416,7 +1610,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response body should be a "machine-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout by fingerprint (GET)
@@ -1433,7 +1627,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response should be a "MACHINE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a machine checkout with a bad content-type header (POST)
@@ -1468,7 +1662,7 @@ Feature: Machine checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -1506,7 +1700,7 @@ Feature: Machine checkout actions
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1543,7 +1737,7 @@ Feature: Machine checkout actions
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1585,7 +1779,7 @@ Feature: Machine checkout actions
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1630,7 +1824,7 @@ Feature: Machine checkout actions
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1656,7 +1850,7 @@ Feature: Machine checkout actions
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product performs a machine checkout (POST)
@@ -1672,7 +1866,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response body should be a "machine-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product performs a machine checkout (GET)
@@ -1688,7 +1882,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response should be a "MACHINE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product performs a checkout for a machine of another product (POST)
@@ -1701,7 +1895,7 @@ Feature: Machine checkout actions
     When I send a POST request to "/accounts/test1/machines/$0/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product performs a checkout for a machine of another product (GET)
@@ -1714,7 +1908,7 @@ Feature: Machine checkout actions
     When I send a GET request to "/accounts/test1/machines/$0/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a machine checkout (POST)
@@ -1728,7 +1922,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response body should be a "machine-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a machine checkout (GET)
@@ -1742,42 +1936,26 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response should be a "MACHINE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
-  Scenario: License performs a machine checkout without checkout permissions (POST)
+  Scenario: License performs a machine checkout without checkout permission (POST)
     Given the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license" with the following:
       """
-      { "permissions": ["license.read", "license.validate"] }
+      { "permissions": ["machine.read"] }
       """
     And the current account has 1 "machine" for the last "license"
     And I am a license of account "test1"
     And I use an authentication token
-    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out?include=license.policy"
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: License performs a machine checkout without checkout permissions (GET)
-    Given the current account is "test1"
-    And the current account has 1 "webhook-endpoint"
-    And the current account has 1 "license" with the following:
-      """
-      { "permissions": ["license.read", "license.validate"] }
-      """
-    And the current account has 1 "machine" for the last "license"
-    And I am a license of account "test1"
-    And I use an authentication token
-    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?include=license.product"
-    Then the response status should be "403"
-    And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
-    And sidekiq should have 1 "request-log" job
-
-  Scenario: License performs a machine checkout without include permissions (POST)
+  Scenario: License performs a machine checkout including policy without permission (POST)
     Given the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license" with the following:
@@ -1790,10 +1968,58 @@ Feature: Machine checkout actions
     When I send a POST request to "/accounts/test1/machines/$0/actions/check-out?include=license.policy"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: License performs a machine checkout without include permissions (GET)
+  Scenario: License performs a machine checkout including license owner without permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["machine.check-out", "machine.read", "license.read", "license.validate"] }
+      """
+    And the current account has 1 "machine" for the last "license"
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out?include=license.owner"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a machine checkout including license users without permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["machine.check-out", "machine.read", "license.read", "license.validate"] }
+      """
+    And the current account has 1 "machine" for the last "license"
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out?include=license.users"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a machine checkout including owner without permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["machine.check-out", "machine.read", "license.read", "license.validate"] }
+      """
+    And the current account has 1 "machine" for the last "license"
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out?include=owner"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a machine checkout including product without permission (GET)
     Given the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license" with the following:
@@ -1806,10 +2032,59 @@ Feature: Machine checkout actions
     When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?include=license.product"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: License performs a machine checkout with permissions (POST)
+  Scenario: License performs a machine checkout including policy without permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["machine.check-out", "machine.read", "license.read", "license.validate"] }
+      """
+    And the current account has 1 "machine" for the last "license"
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out?include=license.policy"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a machine checkout including product without permission (GET)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["machine.check-out", "machine.read", "license.read", "license.validate"] }
+      """
+    And the current account has 1 "machine" for the last "license"
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?include=license.product"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+   Scenario: License performs a machine checkout with checkout permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["machine.check-out", "machine.read"] }
+      """
+    And the current account has 1 "machine" for the last "license"
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/machines/$0/actions/check-out"
+    Then the response status should be "200"
+    And the response body should be a "machine-file"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a machine checkout including resources with permissions (POST)
     Given the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license" with the following:
@@ -1823,10 +2098,10 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response body should be a "machine-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
-  Scenario: License performs a machine checkout with permissions (GET)
+  Scenario: License performs a machine checkout including product with permission (GET)
     Given the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license" with the following:
@@ -1840,7 +2115,58 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response should be a "MACHINE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a machine checkout including license owner with permission (GET)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["machine.check-out", "machine.read", "license.read", "user.read"] }
+      """
+    And the current account has 1 "machine" for the last "license"
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?include=license.owner"
+    Then the response status should be "200"
+    And the response should be a "MACHINE" certificate
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a machine checkout including license users with permission (GET)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["machine.check-out", "machine.read", "license.read", "user.read"] }
+      """
+    And the current account has 1 "machine" for the last "license"
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?include=license.users"
+    Then the response status should be "200"
+    And the response should be a "MACHINE" certificate
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a machine checkout including owner with permission (GET)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["machine.check-out", "machine.read", "license.read", "user.read"] }
+      """
+    And the current account has 1 "machine" for the last "license"
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/machines/$0/actions/check-out?include=owner"
+    Then the response status should be "200"
+    And the response should be a "MACHINE" certificate
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a machine checkout for another machine (POST)
@@ -1853,7 +2179,7 @@ Feature: Machine checkout actions
     When I send a POST request to "/accounts/test1/machines/$1/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a machine checkout for another machine (GET)
@@ -1866,7 +2192,7 @@ Feature: Machine checkout actions
     When I send a GET request to "/accounts/test1/machines/$1/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a machine checkout for their machine (POST, license owner)
@@ -1881,7 +2207,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response body should be a "machine-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a machine checkout for their machine (GET, license owner)
@@ -1896,7 +2222,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response should be a "MACHINE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a machine checkout for their machine (POST, licensee)
@@ -1912,7 +2238,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response body should be a "machine-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a machine checkout for their machine (GET, licensee)
@@ -1928,7 +2254,7 @@ Feature: Machine checkout actions
     Then the response status should be "200"
     And the response should be a "MACHINE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a machine checkout for a machine they don't own (POST)
@@ -1941,7 +2267,7 @@ Feature: Machine checkout actions
     When I send a POST request to "/accounts/test1/machines/$0/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a machine checkout for a machine they don't own (GET)
@@ -1954,5 +2280,5 @@ Feature: Machine checkout actions
     When I send a GET request to "/accounts/test1/machines/$0/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job

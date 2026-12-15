@@ -33,7 +33,7 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out"
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous performs a license checkout (GET)
@@ -43,7 +43,7 @@ Feature: License checkout actions
     When I send a GET request to "/accounts/test1/licenses/$0/actions/check-out"
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with defaults (POST)
@@ -96,7 +96,7 @@ Feature: License checkout actions
       { "lastCheckOutAt": "2022-10-16T14:52:48.000Z" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -104,8 +104,7 @@ Feature: License checkout actions
     Given time is frozen at "2022-10-16T14:52:48.000Z"
     And the current account is "test1"
     And the current account has 1 "webhook-endpoint"
-    And the current account has 1 "license"
-    And the last "license" has the following attributes:
+    And the current account has 1 "license" with the following attributes:
       """
       { "id": "dc664944-c4e3-49a5-a3f8-a8804ffd804d" }
       """
@@ -134,7 +133,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -166,7 +165,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -195,7 +194,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -227,7 +226,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -256,7 +255,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -275,7 +274,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response body should be a "license-file" with a certificate signed using "ed25519"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout using Ed25519 (GET)
@@ -293,7 +292,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response should be a "LICENSE" certificate signed using "ed25519"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout using RSA-PSS (POST)
@@ -311,7 +310,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response body should be a "license-file" with a certificate signed using "rsa-pss-sha256"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout using RSA-PSS (GET)
@@ -329,7 +328,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response should be a "LICENSE" certificate signed using "rsa-pss-sha256"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout using RSA (POST)
@@ -347,7 +346,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response body should be a "license-file" with a certificate signed using "rsa-sha256"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout using RSA (GET)
@@ -365,7 +364,197 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response should be a "LICENSE" certificate signed using "rsa-sha256"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a license checkout using ECDSA (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policy"
+    And the last "policy" has the following attributes:
+      """
+      { "scheme": "ECDSA_P256_SIGN" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out"
+    Then the response status should be "200"
+    And the response body should be a "license-file" with a certificate signed using "ecdsa-p256"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a license checkout using ECDSA (GET)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policy"
+    And the last "policy" has the following attributes:
+      """
+      { "scheme": "ECDSA_P256_SIGN" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses/$0/actions/check-out"
+    Then the response status should be "200"
+    And the response should be a "LICENSE" certificate signed using "ecdsa-p256"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a license checkout with a custom algorithm (POST)
+    Given time is frozen at "2022-10-16T14:52:48.000Z"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out" with the following:
+      """
+      { "meta": { "algorithm": "aes-256-gcm+rsa-pss-sha256" } }
+      """
+    Then the response status should be "200"
+    And the response body should be a "license-file" with a certificate signed using "rsa-pss-sha256"
+    And the response body should be a "license-file" with the following encrypted certificate data:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "id": "$licenses[0]"
+        }
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+    And time is unfrozen
+
+  Scenario: Admin performs a license checkout with a custom algorithm (GET)
+    Given time is frozen at "2022-10-16T14:52:48.000Z"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "policy" with the following:
+      """
+      { "scheme": "ED25519_SIGN" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses/$0/actions/check-out?algorithm=base64%2Brsa-sha256"
+    Then the response status should be "200"
+    And the response should be a "LICENSE" certificate signed using "rsa-sha256"
+    And the response should be a "LICENSE" certificate with the following encoded data:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "id": "$licenses[0]"
+        }
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+    And time is unfrozen
+
+  Scenario: Admin performs a license checkout with an invalid encoding algorithm (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out" with the following:
+      """
+      { "meta": { "algorithm": "foo+ed25519" } }
+      """
+    Then the response status should be "400"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Bad request",
+        "detail": "invalid encoding algorithm",
+        "code": "CHECKOUT_ALGORITHM_INVALID",
+        "source": {
+          "parameter": "algorithm"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a license checkout with an invalid signing algorithm (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out" with the following:
+      """
+      { "meta": { "algorithm": "base64+foo" } }
+      """
+    Then the response status should be "400"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Bad request",
+        "detail": "invalid signing algorithm",
+        "code": "CHECKOUT_ALGORITHM_INVALID",
+        "source": {
+          "parameter": "algorithm"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a license checkout with a nil algorithm (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out" with the following:
+      """
+      { "meta": { "algorithm": null } }
+      """
+    Then the response status should be "200"
+    And the response body should be a "license-file" with a certificate signed using "ed25519"
+    And the response body should be a "license-file" with the following encoded certificate data:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "id": "$licenses[0]"
+        }
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin performs a license checkout with an empty algorithm (GET)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/licenses/$0/actions/check-out?algorithm="
+    Then the response status should be "200"
+    And the response should be a "LICENSE" certificate signed using "ed25519"
+    And the response should be a "LICENSE" certificate with the following encoded data:
+      """
+      {
+        "data": {
+          "type": "licenses",
+          "id": "$licenses[0]"
+        }
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a custom TTL (POST)
@@ -391,7 +580,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -415,7 +604,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -440,7 +629,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with an empty TTL (GET)
@@ -461,7 +650,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a TTL that is too short (POST)
@@ -487,7 +676,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a TTL that is too short (GET)
@@ -510,57 +699,59 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: Admin performs a license checkout with a TTL that is too long (POST)
-    Given the current account is "test1"
+  Scenario: Admin performs a license checkout with a TTL that is very long (POST)
+    Given time is frozen at "2022-10-16T14:52:48.000Z"
+    And the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license"
     And I am an admin of account "test1"
     And I use an authentication token
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out" with the following:
       """
-      { "meta": { "ttl": 31556953 } }
+      { "meta": { "ttl": 189341712 } }
       """
-    Then the response status should be "400"
-    And the first error should have the following properties:
+    Then the response status should be "200"
+    And the response body should be a "license-file" with the following encoded certificate data:
       """
       {
-        "title": "Bad request",
-        "detail": "must be less than or equal to 31556952 (1 year)",
-        "code": "CHECKOUT_TTL_INVALID",
-        "source": {
-          "parameter": "ttl"
+        "meta": {
+          "issued": "2022-10-16T14:52:48.000Z",
+          "expiry": "2028-10-16T14:52:48.000Z",
+          "ttl": 189341712
         }
       }
       """
-    And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
+    And time is unfrozen
 
-  Scenario: Admin performs a license checkout with a TTL that is too long (GET)
-    Given the current account is "test1"
+  Scenario: Admin performs a license checkout with a TTL that is very long (GET)
+    Given time is frozen at "2022-10-16T14:52:48.000Z"
+    And the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "machine"
     And I am an admin of account "test1"
     And I use an authentication token
-    When I send a GET request to "/accounts/test1/licenses/$0/actions/check-out?ttl=94670856"
-    Then the response status should be "400"
-    And the first error should have the following properties:
+    When I send a GET request to "/accounts/test1/licenses/$0/actions/check-out?ttl=189341712"
+    Then the response status should be "200"
+    And the response should be a "LICENSE" certificate with the following encoded data:
       """
       {
-        "title": "Bad request",
-        "detail": "must be less than or equal to 31556952 (1 year)",
-        "code": "CHECKOUT_TTL_INVALID",
-        "source": {
-          "parameter": "ttl"
+        "meta": {
+          "issued": "2022-10-16T14:52:48.000Z",
+          "expiry": "2028-10-16T14:52:48.000Z",
+          "ttl": 189341712
         }
       }
       """
-    And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
+    And time is unfrozen
 
   Scenario: Admin performs a license checkout with an owner include (POST)
     Given the current account is "test1"
@@ -588,7 +779,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a user include (POST, v1.5)
@@ -638,7 +829,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a users include (POST)
@@ -681,7 +872,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a policy include (POST)
@@ -702,7 +893,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a policy include (POST, v1.5)
@@ -746,7 +937,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a policy include (POST, v1.4)
@@ -790,7 +981,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a policy include (POST, v1.3)
@@ -820,7 +1011,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a policy include (POST, v1.1)
@@ -849,7 +1040,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a policy include (GET)
@@ -870,7 +1061,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a policy include (GET, v1.5)
@@ -912,7 +1103,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a policy include (GET, v1.4)
@@ -954,7 +1145,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout a product include (POST)
@@ -979,7 +1170,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout a product include (GET)
@@ -1001,7 +1192,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with entitlement includes (POST)
@@ -1029,7 +1220,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with entitlement includes (GET)
@@ -1054,7 +1245,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a group include (POST)
@@ -1082,7 +1273,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with a group include (GET)
@@ -1107,7 +1298,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1142,7 +1333,7 @@ Feature: License checkout actions
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1173,7 +1364,7 @@ Feature: License checkout actions
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1203,7 +1394,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1230,7 +1421,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with encrypted includes (POST)
@@ -1262,7 +1453,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -1291,7 +1482,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with invalid includes (POST)
@@ -1325,7 +1516,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with invalid includes (GET)
@@ -1356,7 +1547,7 @@ Feature: License checkout actions
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with empty includes (POST)
@@ -1375,7 +1566,7 @@ Feature: License checkout actions
       { "included": [] }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout with empty includes (GET)
@@ -1391,7 +1582,7 @@ Feature: License checkout actions
       { "included": [] }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
    Scenario: Admin performs a license checkout by key (POST)
@@ -1408,7 +1599,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response body should be a "license-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin performs a license checkout by key (GET)
@@ -1425,7 +1616,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response should be a "LICENSE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1462,7 +1653,7 @@ Feature: License checkout actions
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1499,7 +1690,7 @@ Feature: License checkout actions
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1539,7 +1730,7 @@ Feature: License checkout actions
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1582,7 +1773,7 @@ Feature: License checkout actions
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1608,7 +1799,7 @@ Feature: License checkout actions
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product performs a license checkout (POST)
@@ -1623,7 +1814,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response body should be a "license-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product performs a license checkout (GET)
@@ -1638,7 +1829,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response should be a "LICENSE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product performs a checkout for a license of another product (POST)
@@ -1651,7 +1842,7 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product performs a checkout for a license of another product (GET)
@@ -1664,7 +1855,7 @@ Feature: License checkout actions
     When I send a GET request to "/accounts/test1/licenses/$0/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a license checkout (POST)
@@ -1677,7 +1868,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response body should be a "license-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a license checkout (GET)
@@ -1690,7 +1881,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response should be a "LICENSE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a license checkout for another license (POST)
@@ -1702,7 +1893,7 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$1/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a license checkout without checkout permission (POST)
@@ -1717,7 +1908,7 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out?include=product"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a license checkout without checkout permission (GET)
@@ -1732,10 +1923,10 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out?include=policy"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: License performs a license checkout without include permission (POST)
+  Scenario: License performs a license checkout including product without permission (POST)
     Given the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license" with the following:
@@ -1747,10 +1938,40 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out?include=product"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: License performs a license checkout without include permission (GET)
+  Scenario: License performs a license checkout including owner without permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["license.check-out", "license.read"] }
+      """
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out?include=owner"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a license checkout including users without permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["license.check-out", "license.read"] }
+      """
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out?include=users"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a license checkout including policy without permission (GET)
     Given the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license" with the following:
@@ -1762,10 +1983,10 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out?include=policy"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: License performs a license checkout without include permission (GET)
+  Scenario: License performs a license checkout including environment without permission (GET)
     Given the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license"
@@ -1774,10 +1995,26 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out?include=environment"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: License performs a license checkout with permission (POST)
+  Scenario: License performs a license checkout with checkout permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["license.check-out", "license.read"] }
+      """
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out"
+    Then the response status should be "200"
+    And the response body should be a "license-file"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a license checkout including product with permission (POST)
     Given the current account is "test1"
     And the current account has 1 "webhook-endpoint"
     And the current account has 1 "license" with the following:
@@ -1790,7 +2027,39 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response body should be a "license-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a license checkout including owner with permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["license.check-out", "license.read", "user.read"] }
+      """
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out?include=owner"
+    Then the response status should be "200"
+    And the response body should be a "license-file"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: License performs a license checkout including users with permission (POST)
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "license" with the following:
+      """
+      { "permissions": ["license.check-out", "license.read", "user.read"] }
+      """
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out?include=users"
+    Then the response status should be "200"
+    And the response body should be a "license-file"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a license checkout with permission (GET)
@@ -1806,7 +2075,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response should be a "LICENSE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: License performs a license checkout for another license (GET)
@@ -1818,7 +2087,7 @@ Feature: License checkout actions
     When I send a GET request to "/accounts/test1/licenses/$1/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a license checkout for their unprotected license (POST, owner)
@@ -1832,7 +2101,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response body should be a "license-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a license checkout for their unprotected license (GET, owner)
@@ -1846,7 +2115,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response should be a "LICENSE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a license checkout for their unprotected license (POST, licensee)
@@ -1861,7 +2130,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response body should be a "license-file"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a license checkout for their unprotected license (GET, licensee)
@@ -1876,7 +2145,7 @@ Feature: License checkout actions
     Then the response status should be "200"
     And the response should be a "LICENSE" certificate
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a license checkout for their protected license (POST)
@@ -1889,7 +2158,7 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a license checkout for their protected license (GET)
@@ -1902,7 +2171,7 @@ Feature: License checkout actions
     When I send a GET request to "/accounts/test1/licenses/$0/actions/check-out"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" job
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a license checkout for a license they don't own (POST)
@@ -1915,7 +2184,7 @@ Feature: License checkout actions
     When I send a POST request to "/accounts/test1/licenses/$0/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User performs a license checkout for a license they don't own (GET)
@@ -1928,5 +2197,5 @@ Feature: License checkout actions
     When I send a GET request to "/accounts/test1/licenses/$0/actions/check-out"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job

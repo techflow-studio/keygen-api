@@ -2,27 +2,9 @@
 
 World Rack::Test::Methods
 
-def drain_async_destroy_jobs
-  require 'sidekiq/testing'
-
-  # FIXME(ezekg) We only want to process the destroy async jobs so we
-  #              can't just drain the entire job wrapper class.
-  active_job = ActiveJob::QueueAdapters::SidekiqAdapter::JobWrapper
-  active_job.jobs.each do |job|
-    case job['wrapped']
-    when ActiveRecord::DestroyAssociationAsyncJob.name
-      active_job.process_job(job)
-    end
-  end
-
-  YankArtifactWorker.drain
-end
-
 Then /^sidekiq should (?:have|process) (\d+) "([^\"]*)" jobs?(?: queued in ([.\d]+ \w+))?$/ do |expected_count, worker_name, queued_at|
   worker_name =
     case worker_name
-    when "metric"
-      "record_metric_worker" # We renamed this worker
     when "request-log"
       "request_log_worker"
     when "event-log"
@@ -43,6 +25,10 @@ Then /^sidekiq should (?:have|process) (\d+) "([^\"]*)" jobs?(?: queued in ([.\d
 
   # Drain certain queues before count
   case worker_name
+  when "request_log_worker",
+       "event_log_worker"
+    PerformBulk::Processor.drain # process and queue bulk jobs
+    PerformBulk::Runner.drain
   when "webhook_worker"
     CreateWebhookEventsWorker.drain
   end
@@ -59,8 +45,6 @@ Then /^sidekiq should (?:have|process) (\d+) "([^\"]*)" jobs?(?: queued in ([.\d
     InitializeBillingWorker.drain
   when "event_notification_worker"
     EventNotificationWorker.drain
-  when "event_log_worker"
-    EventLogWorker.drain
   when "touch_license_worker"
     TouchLicenseWorker.drain
   end
@@ -85,15 +69,15 @@ Then /^sidekiq should (?:have|process) (\d+) "([^\"]*)" jobs?(?: queued in ([.\d
 end
 
 Then /^the (?:account|user) should receive an? "([^\"]*)" email$/ do |mailer|
-  received_any = Sidekiq::Queues["mailers"].any? do |job|
-    job["args"].first["arguments"].include? mailer.underscore.parameterize(separator: "_")
+  received_any = enqueued_jobs_with(queue: 'mailers').any? do |job|
+    job['arguments'].include? mailer.underscore.parameterize(separator: '_')
   end
   expect(received_any).to be true
 end
 
 Then /^the (?:account|user) should not receive an? "([^\"]*)" email$/ do |mailer|
-  received_any = Sidekiq::Queues["mailers"].any? do |job|
-    job["args"].first["arguments"].include? mailer.underscore.parameterize(separator: "_")
+  received_any = enqueued_jobs_with(queue: 'mailers').any? do |job|
+    job['arguments'].include? mailer.underscore.parameterize(separator: '_')
   end
   expect(received_any).to be false
 end

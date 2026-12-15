@@ -4,12 +4,9 @@ Rails.application.configure do
   config.host_authorization = { exclude: -> req { req.path =~ %r(^/v\d+/health) } }
   config.hosts.concat(
     [ENV.fetch('KEYGEN_HOST'), *ENV.fetch('KEYGEN_HOSTS', '').split(',')].then { |host|
-      host.uniq.compact_blank.map { _1.downcase.strip }
+      host.uniq.compact_blank.map { it.downcase.strip }
     },
   )
-
-  # Disables security vulnerability
-  config.assets.compile = false
 
   # Code is not reloaded between requests.
   config.cache_classes = true
@@ -106,7 +103,7 @@ Rails.application.configure do
   # require 'syslog/logger'
   # config.logger = ActiveSupport::TaggedLogging.new(Syslog::Logger.new 'app-name')
 
-  if ENV["RAILS_LOG_TO_STDOUT"].present?
+  if ENV.true?("RAILS_LOG_TO_STDOUT")
     logger = ActiveSupport::Logger.new(STDOUT)
     logger.formatter = config.log_formatter
 
