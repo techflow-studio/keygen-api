@@ -4,6 +4,7 @@ class MachineProcess < ApplicationRecord
   class ResurrectionUnsupportedError < StandardError; end
   class ResurrectionExpiredError < StandardError; end
 
+  include Keygen::PortableClass
   include Environmental
   include Accountable
   include Limitable
@@ -38,10 +39,18 @@ class MachineProcess < ApplicationRecord
   validates :pid,
     uniqueness: { message: 'has already been taken', scope: %i[machine_id] },
     exclusion: { in: EXCLUDED_ALIASES, message: 'is reserved' },
+    length: { maximum: 4.kilobytes },
     presence: true
 
   validates :last_heartbeat_at,
     presence: true
+
+  validates :metadata,
+    json: {
+      maximum_bytesize: 16.kilobytes,
+      maximum_depth: 4,
+      maximum_keys: 64,
+    }
 
   validate on: :create, if: -> { id_before_type_cast.present? } do
     errors.add :id, :invalid, message: 'must be a valid UUID' if
@@ -134,13 +143,13 @@ class MachineProcess < ApplicationRecord
   scope :for_owner,   -> id { joins(:owner).where(owner: { id: }) }
 
   scope :alive, -> {
-    joins(license: :policy).where(<<~SQL.squish, Time.current, HEARTBEAT_TTL.to_i)
+    joins(:policy).where(<<~SQL.squish, Time.current, HEARTBEAT_TTL.to_i)
       machine_processes.last_heartbeat_at >= ?::timestamp - INTERVAL '1 second' * COALESCE(policies.heartbeat_duration, ?)
     SQL
   }
 
   scope :dead, -> {
-    joins(license: :policy).where(<<~SQL.squish, Time.current, HEARTBEAT_TTL.to_i)
+    joins(:policy).where(<<~SQL.squish, Time.current, HEARTBEAT_TTL.to_i)
       machine_processes.last_heartbeat_at < ?::timestamp - INTERVAL '1 second' * COALESCE(policies.heartbeat_duration, ?)
     SQL
   }
@@ -156,10 +165,7 @@ class MachineProcess < ApplicationRecord
     end
   }
 
-  def ping!
-    update!(last_heartbeat_at: Time.current)
-  end
-
+  def ping! = update!(last_heartbeat_at: Time.current, heartbeat_jid: nil)
   def resurrect!
     raise ResurrectionUnsupportedError, 'resurrection is not supported' unless
       resurrect_dead?
@@ -167,7 +173,11 @@ class MachineProcess < ApplicationRecord
     raise ResurrectionExpiredError, 'resurrection period has expired' if
       resurrection_period_passed?
 
-    update!(last_heartbeat_at: Time.current, last_death_event_sent_at: nil)
+    update!(
+      last_heartbeat_at: Time.current,
+      last_death_event_sent_at: nil,
+      heartbeat_jid: nil,
+    )
 
     self.status_override = 'RESURRECTED'
   end

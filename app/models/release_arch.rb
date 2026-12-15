@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class ReleaseArch < ApplicationRecord
+  include Keygen::PortableClass
   include Accountable
   include Limitable
   include Orderable
@@ -18,13 +19,49 @@ class ReleaseArch < ApplicationRecord
 
   validates :key,
     presence: true,
-    uniqueness: { message: 'already exists', scope: :account_id }
+    uniqueness: { message: 'already exists', scope: :account_id },
+    length: { maximum: 255 }
+
+  validates :name,
+    length: { maximum: 255 }
+
+  validates :metadata,
+    json: {
+      maximum_bytesize: 16.kilobytes,
+      maximum_depth: 4,
+      maximum_keys: 64,
+    }
 
   before_create -> { self.key = key&.downcase&.strip }
 
-  scope :for_environment, -> environment, strict: false {
+  scope :search_id, -> (term) {
+    identifier = term.to_s
+    return none if
+      identifier.empty?
+
+    return where(id: identifier) if
+      UUID_RE.match?(identifier)
+
+    where('release_arches.id::text ILIKE ?', "%#{sanitize_sql_like(identifier)}%")
+  }
+
+  scope :search_key, -> (term) {
+    return none if
+      term.blank?
+
+    where('release_arches.key ILIKE ?', "%#{sanitize_sql_like(term)}%")
+  }
+
+  scope :search_name, -> (term) {
+    return none if
+      term.blank?
+
+    where('release_arches.name ILIKE ?', "%#{sanitize_sql_like(term)}%")
+  }
+
+  scope :for_environment, -> environment, strict: environment.nil? {
     joins(:artifacts)
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(
         artifacts: ReleaseArtifact.where('release_artifacts.account_id = release_arches.account_id')
                                   .for_environment(environment, strict:),
@@ -34,14 +71,14 @@ class ReleaseArch < ApplicationRecord
 
   scope :for_product, -> id {
     joins(:products)
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(products: { id: id })
       .distinct
   }
 
   scope :for_user, -> user {
     joins(products: %i[licenses])
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(
         products: { distribution_strategy: ['LICENSED', nil] },
         licenses: { id: License.for_user(user) },
@@ -49,13 +86,13 @@ class ReleaseArch < ApplicationRecord
       .distinct
       .union(open)
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
 
   scope :for_license, -> license {
     joins(products: %i[licenses])
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(
         products: { distribution_strategy: ['LICENSED', nil] },
         licenses: { id: license },
@@ -63,27 +100,27 @@ class ReleaseArch < ApplicationRecord
       .distinct
       .union(open)
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
 
   scope :licensed, -> {
     joins(:products)
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(products: { distribution_strategy: ['LICENSED', nil] })
       .distinct
   }
 
   scope :open, -> {
     joins(:products)
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(products: { distribution_strategy: 'OPEN' })
       .distinct
   }
 
   scope :closed, -> {
     joins(:products)
-      .reorder(created_at: DEFAULT_SORT_ORDER)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .where(products: { distribution_strategy: 'CLOSED' })
       .distinct
   }

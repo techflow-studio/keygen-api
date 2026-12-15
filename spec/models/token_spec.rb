@@ -10,7 +10,7 @@ describe Token, type: :model do
   it_behaves_like :environmental
   it_behaves_like :accountable
 
-  describe '#environment=' do
+  describe '#environment=', only: :ee do
     context 'on create' do
       context 'with user bearer' do
         it 'should apply default environment matching user' do
@@ -201,6 +201,163 @@ describe Token, type: :model do
     end
   end
 
+  describe '#bearer_role' do
+    context 'on create' do
+      it 'should denormalize role from unpersisted bearer' do
+        bearer = build(:user, account:)
+        token  = create(:token, account:, bearer:)
+
+        expect(token.bearer_role).to eq 'user'
+      end
+
+      it 'should denormalize role from persisted bearer' do
+        bearer = create(:admin, account:)
+        token  = create(:token, account:, bearer:)
+
+        expect(token.bearer_role).to eq 'admin'
+      end
+    end
+
+    context 'on update' do
+      before { Sidekiq::Testing.inline! }
+      after  { Sidekiq::Testing.fake! }
+
+      it 'should denormalize role on role change' do
+        bearer = create(:user, account:)
+        token  = create(:token, account:, bearer:)
+
+        # NB(ezekg) tokens are revoked on role change, except for the current
+        #           token, which is kept in sync via denormalization
+        Current.set(token:) do
+          bearer.change_role! :admin
+        end
+
+        expect(token.reload.bearer_role).to eq 'admin'
+      end
+
+      it "should not denormalize role to other bearers' tokens" do
+        bearer = create(:user, account:)
+        token  = create(:token, account:, bearer:)
+
+        other       = create(:user, account:)
+        other_token = create(:token, account:, bearer: other)
+
+        Current.set(token:) do
+          bearer.change_role! :admin
+        end
+
+        expect(token.reload.bearer_role).to eq 'admin'
+        expect(other_token.reload.bearer_role).to eq 'user'
+      end
+
+      it 'should raise when modified directly' do
+        token = create(:token, account:, bearer: create(:user, account:))
+
+        expect { token.update!(bearer_role: 'admin') }.to raise_error ActiveRecord::RecordInvalid
+      end
+    end
+  end
+
+  describe '.for_bearer' do
+    it 'should filter by bearer' do
+      admin_token   = create(:token, account:, bearer: create(:admin, account:))
+      user_token    = create(:token, account:, bearer: create(:user, account:))
+      product_token = create(:token, account:, bearer: create(:product, account:))
+      license_token = create(:token, account:, bearer: create(:license, account:))
+
+      tokens = described_class.for_bearer(license_token.bearer)
+
+      expect(tokens).to_not include admin_token
+      expect(tokens).to_not include user_token
+      expect(tokens).to_not include product_token
+      expect(tokens).to include license_token
+    end
+
+    it 'should filter by bearer type' do
+      admin_token   = create(:token, account:, bearer: create(:admin, account:))
+      user_token    = create(:token, account:, bearer: create(:user, account:))
+      product_token = create(:token, account:, bearer: create(:product, account:))
+      license_token = create(:token, account:, bearer: create(:license, account:))
+
+      tokens = described_class.for_bearer(type: :user)
+
+      expect(tokens).to include admin_token
+      expect(tokens).to include user_token
+      expect(tokens).to_not include product_token
+      expect(tokens).to_not include license_token
+    end
+
+    it 'should filter by bearer roles' do
+      admin_token   = create(:token, account:, bearer: create(:admin, account:))
+      user_token    = create(:token, account:, bearer: create(:user, account:))
+      product_token = create(:token, account:, bearer: create(:product, account:))
+      license_token = create(:token, account:, bearer: create(:license, account:))
+
+      tokens = described_class.for_bearer(role: %i[user license])
+
+      expect(tokens).to_not include admin_token
+      expect(tokens).to include user_token
+      expect(tokens).to_not include product_token
+      expect(tokens).to include license_token
+    end
+
+    it 'should filter by bearer role' do
+      admin_token   = create(:token, account:, bearer: create(:admin, account:))
+      user_token    = create(:token, account:, bearer: create(:user, account:))
+      product_token = create(:token, account:, bearer: create(:product, account:))
+      license_token = create(:token, account:, bearer: create(:license, account:))
+
+      tokens = described_class.for_bearer(role: :product)
+
+      expect(tokens).to include product_token
+      expect(tokens).to_not include admin_token
+      expect(tokens).to_not include user_token
+      expect(tokens).to_not include license_token
+    end
+
+    it 'should filter by bearer type and role' do
+      admin_token   = create(:token, account:, bearer: create(:admin, account:))
+      user_token    = create(:token, account:, bearer: create(:user, account:))
+      product_token = create(:token, account:, bearer: create(:product, account:))
+      license_token = create(:token, account:, bearer: create(:license, account:))
+
+      tokens = described_class.for_bearer(type: :user, role: :admin)
+
+      expect(tokens).to include admin_token
+      expect(tokens).to_not include user_token
+      expect(tokens).to_not include product_token
+      expect(tokens).to_not include license_token
+    end
+
+    it 'should filter by bearer id' do
+      admin_token   = create(:token, account:, bearer: create(:admin, account:))
+      user_token    = create(:token, account:, bearer: create(:user, account:))
+      product_token = create(:token, account:, bearer: create(:product, id: admin_token.bearer_id, account:))
+      license_token = create(:token, account:, bearer: create(:license, account:))
+
+      tokens = described_class.for_bearer(id: admin_token.bearer_id)
+
+      expect(tokens).to include admin_token
+      expect(tokens).to_not include user_token
+      expect(tokens).to include product_token
+      expect(tokens).to_not include license_token
+    end
+
+    it 'should filter by bearer type and id' do
+      admin_token   = create(:token, account:, bearer: create(:admin, account:))
+      user_token    = create(:token, account:, bearer: create(:user, account:))
+      product_token = create(:token, account:, bearer: create(:product, id: admin_token.bearer_id, account:))
+      license_token = create(:token, account:, bearer: create(:license, account:))
+
+      tokens = described_class.for_bearer(type: :user, id: admin_token.bearer_id)
+
+      expect(tokens).to include admin_token
+      expect(tokens).to_not include user_token
+      expect(tokens).to_not include product_token
+      expect(tokens).to_not include license_token
+    end
+  end
+
   describe '#permissions' do
     it 'should return default permissions' do
       bearer  = create(:user, account:, permissions: %w[license.validate license.read machine.read machine.create machine.delete])
@@ -224,6 +381,103 @@ describe Token, type: :model do
       actions = token.permissions.actions
 
       expect(actions).to match_array %w[license.validate license.read]
+    end
+  end
+
+  describe '#generate!' do
+    let(:bearer) { create(:user, account:) }
+    let(:token)  { create(:token, bearer:, account:) }
+
+    it 'should generate an implicit v3 token' do
+      token.generate!
+
+      expect(token.persisted?).to be true
+      expect(token.digest).to_not eq token.raw
+      expect(token.digest.size).to eq 64
+
+      expect(token.raw).to start_with 'user-'
+      expect(token.raw).to end_with 'v3'
+      expect(token.raw.size).to eq 5 + 64 + 2
+    end
+
+    it 'should generate an explicit v3 token' do
+      token.generate!(version: 'v3')
+
+      expect(token.raw).to start_with 'user-'
+      expect(token.raw).to end_with 'v3'
+      expect(token.raw.size).to eq 5 + 64 + 2
+    end
+
+    it 'should generate an explicit v2 token' do
+      token.generate!(version: 'v2')
+
+      expect(token.raw).to start_with 'user-'
+      expect(token.raw).to end_with 'v2'
+      expect(token.raw.size).to eq 5 + 64
+    end
+
+    it 'should generate an explicit v1 token' do
+      token.generate!(version: 'v1')
+
+      expect(token.raw).to start_with token.account_id.delete('-') + '.'
+      expect(token.raw).to end_with 'v1'
+      expect(token.raw.size).to eq 32 + 1 + 32 + 1 + 64
+    end
+  end
+
+  describe '#regenerate!' do
+    let(:token) { create(:token, account:) }
+
+    it 'should call #generate!' do
+      expect(token).to receive(:generate!).with(version: 'v3')
+
+      token.regenerate!(version: 'v3')
+    end
+
+    it 'should regenerate token' do
+      digest_was = token.digest
+      raw_was    = token.raw
+
+      token.regenerate!
+
+      expect(token.digest).to_not eq digest_was
+      expect(token.digest.size).to eq 64
+
+      expect(token.raw).to_not eq raw_was
+      expect(token.raw).to start_with 'user-'
+      expect(token.raw).to end_with 'v3'
+      expect(token.raw.size).to eq 5 + 64 + 2
+    end
+
+    it 'should clear sessions' do
+      token.sessions = create_list(:session, 3, token:)
+
+      expect(token.sessions).to_not be_empty
+
+      token.regenerate!
+
+      expect(token.sessions).to be_empty
+    end
+
+    it 'should regenerate session' do
+      old_session = create(:session, token:)
+      new_session = token.regenerate!(
+        session: old_session,
+      )
+
+      expect(new_session).to_not eq old_session
+      expect(token.sessions).to_not include old_session
+      expect(token.sessions).to include new_session
+    end
+
+    it 'should not regenerate session' do
+      other_session = create(:session, account:)
+      new_session   = token.regenerate!(
+        session: other_session,
+      )
+
+      expect(new_session).to be_nil
+      expect(token.sessions).to be_empty
     end
   end
 end

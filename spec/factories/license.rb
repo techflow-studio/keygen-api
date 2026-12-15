@@ -41,6 +41,10 @@ FactoryBot.define do
       policy { build(:policy, :ed25519_sign, account:, environment:) }
     end
 
+    trait :ecdsa_p256_sign do
+      policy { build(:policy, :ecdsa_p256_sign, account:, environment:) }
+    end
+
     trait :day_check_in do
       policy { build(:policy, :day_check_in, account:, environment:) }
     end
@@ -95,8 +99,24 @@ FactoryBot.define do
 
     trait :with_entitlements do
       after :create do |license|
-        create_list(:license_entitlement, 10, account: license.account, environment: license.environment, license:)
+        # NB(ezekg) this matches release's with_constraints trait to ease testing
+        %w[ALPHA BRAVO ZULU].each do |code|
+          create(:license_entitlement,
+            account: license.account,
+            environment: license.environment,
+            license:,
+            entitlement: build(:entitlement,
+              account: license.account,
+              environment: license.environment,
+              code:,
+            ),
+          )
+        end
       end
+    end
+
+    trait :entitled do
+      with_entitlements
     end
 
     trait :with_owner do
@@ -148,7 +168,7 @@ FactoryBot.define do
     end
 
     trait :in_isolated_environment do
-      environment { create(:environment, :isolated, account:) }
+      environment { build(:environment, :isolated, account:) }
     end
 
     trait :isolated do
@@ -156,7 +176,7 @@ FactoryBot.define do
     end
 
     trait :in_shared_environment do
-      environment { create(:environment, :shared, account:) }
+      environment { build(:environment, :shared, account:) }
     end
 
     trait :shared do

@@ -10,7 +10,7 @@ module Api::V1::Licenses::Relationships
     authorize :license
 
     def index
-      tokens = apply_pagination(authorized_scope(apply_scopes(license.tokens)).preload(:account, bearer: %i[role]))
+      tokens = apply_pagination(authorized_scope(apply_scopes(license.tokens)).preload(:account, :permissions, bearer: { role: :permissions, owner: { role: :permissions } }))
       authorize! tokens,
         with: Licenses::TokenPolicy
 
@@ -30,7 +30,7 @@ module Api::V1::Licenses::Relationships
 
       param :data, type: :hash, optional: true do
         param :type, type: :string, inclusion: { in: %w[token tokens] }
-        param :attributes, type: :hash do
+        param :attributes, type: :hash, optional: true do
           param :expiry, type: :time, allow_nil: true, optional: true, coerce: true
           param :name, type: :string, allow_nil: true, optional: true
           param :max_activations, type: :integer, optional: true
@@ -40,7 +40,7 @@ module Api::V1::Licenses::Relationships
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? && current_bearer&.has_role?(:admin, :product, :environment) } do
+            param :permissions, type: :array, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :product, :environment) } do
               items type: :string
             end
           end
@@ -61,16 +61,7 @@ module Api::V1::Licenses::Relationships
       end
     }
     def create
-      kwargs = token_params.slice(
-        :environment_id,
-        :max_activations,
-        :max_deactivations,
-        :permissions,
-        :expiry,
-        :name,
-      )
-
-      token = current_account.tokens.new(bearer: license, **kwargs)
+      token = current_account.tokens.new(bearer: license, **token_params)
       authorize! token,
         with: Licenses::TokenPolicy
 

@@ -25,6 +25,12 @@
 
 # Ignore environment files
 /.env*
+!.env.sample
+
+# Ignore LLM configs
+/.claude/*
+!/.claude/CLAUDE.md
+/.codex
 
 # Ignore Redis/DB dumps
 /*.dump
@@ -35,4 +41,4 @@
 
 # Other
 .DS_Store
-*.txt
+.vscode

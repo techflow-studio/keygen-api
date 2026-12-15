@@ -27,9 +27,10 @@ module Api::V1
         param :type, type: :string, inclusion: { in: %w[product products] }
         param :attributes, type: :hash do
           param :name, type: :string
+          param :code, type: :string, optional: true
           param :distribution_strategy, type: :string, optional: true
           param :url, type: :string, optional: true
-          param :metadata, type: :metadata, allow_blank: true, optional: true
+          param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true
           param :platforms, type: :array, allow_nil: true, optional: true do
             items type: :string
           end
@@ -38,7 +39,7 @@ module Api::V1
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? && current_bearer&.has_role?(:admin, :developer, :environment) } do
+            param :permissions, type: :array, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :environment) } do
               items type: :string
             end
           end
@@ -83,9 +84,10 @@ module Api::V1
         param :id, type: :string, optional: true, noop: true
         param :attributes, type: :hash do
           param :name, type: :string, optional: true
+          param :code, type: :string, optional: true
           param :distribution_strategy, type: :string, allow_nil: true, optional: true
           param :url, type: :string, allow_nil: true, optional: true
-          param :metadata, type: :metadata, allow_blank: true, optional: true
+          param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true
           param :platforms, type: :array, allow_nil: true, optional: true do
             items type: :string
           end
@@ -94,7 +96,7 @@ module Api::V1
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? && current_bearer&.has_role?(:admin, :developer, :environment) } do
+            param :permissions, type: :array, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :environment) } do
               items type: :string
             end
           end
@@ -136,9 +138,11 @@ module Api::V1
     def set_product
       scoped_products = authorized_scope(current_account.products)
 
-      @product = scoped_products.find(params[:id])
-
-      Current.resource = product
+      @product = Current.resource = FindByAliasService.call(
+        scoped_products,
+        id: params[:id],
+        aliases: :code,
+      )
     end
   end
 end

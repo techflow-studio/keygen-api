@@ -2,7 +2,7 @@
 
 class ProductPolicy < ApplicationPolicy
   scope_for :active_record_relation do |relation|
-    relation = relation.for_environment(environment, strict: environment.nil?) if
+    relation = relation.for_environment(environment) if
       relation.respond_to?(:for_environment)
 
     case bearer
@@ -30,9 +30,9 @@ class ProductPolicy < ApplicationPolicy
     case bearer
     in role: Role(:admin | :developer | :sales_agent | :support_agent | :read_only | :environment)
       allow!
-    in role: Role(:user) if record.all? { _1.open? || _1.id.in?(bearer.product_ids) }
+    in role: Role(:user) if record.all? { it.open? || it.licensed? && it.id.in?(bearer.product_ids) }
       allow!
-    in role: Role(:license) if record.all? { _1.open? || _1 == bearer.product }
+    in role: Role(:license) if record.all? { it.open? || it.licensed? && it == bearer.product }
       allow!
     else
       deny!
@@ -50,9 +50,9 @@ class ProductPolicy < ApplicationPolicy
       allow!
     in role: Role(:product) if record == bearer
       allow!
-    in role: Role(:user) if record.open? || bearer.products.exists?(record.id)
+    in role: Role(:user) if record.open? || record.licensed? && bearer.products.exists?(record.id)
       allow!
-    in role: Role(:license) if record.open? || record == bearer.product
+    in role: Role(:license) if record.open? || record.licensed? && record == bearer.product
       allow!
     else
       deny!
@@ -99,15 +99,7 @@ class ProductPolicy < ApplicationPolicy
 
   def me?
     verify_permissions!('product.read')
-    verify_environment!(
-      strict: false,
-    )
 
-    case bearer
-    in role: Role(:product) if record == bearer
-      allow!
-    else
-      deny!
-    end
+    record == bearer
   end
 end

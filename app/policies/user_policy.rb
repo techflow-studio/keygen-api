@@ -14,7 +14,7 @@ class UserPolicy < ApplicationPolicy
       allow!
     in role: Role(:product | :environment) if record.all?(&:user?)
       allow!
-    in role: Role(:user) if record.all? { _1 == bearer || _1.id.in?(bearer.teammate_ids) }
+    in role: Role(:user) if record.all? { it == bearer || it.id.in?(bearer.teammate_ids) }
       allow!
     in role: Role(:license) if record_ids & bearer.user_ids == record_ids
       allow!
@@ -51,7 +51,7 @@ class UserPolicy < ApplicationPolicy
     case bearer
     in role: Role(:admin | :developer)
       allow!
-    in role: Role(:product | :environment) if record.user?
+    in role: Role(:sales_agent | :product | :environment) if record.user?
       allow!
     in nil
       !account.protected?
@@ -66,9 +66,9 @@ class UserPolicy < ApplicationPolicy
     verify_privileges!
 
     case bearer
-    in role: Role(:admin | :developer | :sales_agent)
+    in role: Role(:admin | :developer)
       allow!
-    in role: Role(:product | :environment) if record.user?
+    in role: Role(:sales_agent | :product | :environment) if record.user?
       allow!
     in role: Role(:user) if record == bearer
       allow!
@@ -86,6 +86,12 @@ class UserPolicy < ApplicationPolicy
     in role: Role(:admin | :developer)
       allow!
     in role: Role(:environment) if record.user?
+      allow!
+    in role: Role(:product) if record.user?
+      deny! 'user cannot belong to another product' unless
+        record.products == [bearer] ||
+        record.products.empty?
+
       allow!
     else
       deny!
@@ -138,9 +144,6 @@ class UserPolicy < ApplicationPolicy
 
   def me?
     verify_permissions!('user.read')
-    verify_environment!(
-      strict: false,
-    )
 
     record == bearer
   end

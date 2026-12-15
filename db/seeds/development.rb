@@ -18,8 +18,7 @@ loop do
     domain  = Faker::Internet.unique.domain_name
     account = Account.create!(
       users_attributes: Array.new(rand(1..5)) {{ email: Faker::Internet.unique.email(domain:), password: Faker::Internet.password }},
-      billing_attributes: { state: %w[subscribed canceled].sample },
-      plan_attributes: { name: %w[Ent Std Dev].sample, price: 1 },
+      protected: rand(0..1).zero?,
       name: Faker::Company.name,
     )
 
@@ -76,7 +75,7 @@ loop do
           name    = "#{product.name} #{Faker::Hacker.unique.noun.capitalize}"
           package = if rand(0..1).zero?
                       engine = if rand(0..1).zero?
-                                { engine_attributes: { key: %w[pypi tauri].sample } }
+                                { engine_attributes: { key: %w[pypi tauri raw].sample } }
                               else
                                 {}
                               end
@@ -286,7 +285,7 @@ loop do
 
     # Activity
     unless ENV.key?('SKIP_ACTIVITY')
-      routes = Rails.application.routes.routes.select { _1.requirements[:subdomain] == 'api' }
+      routes = Rails.application.routes.routes.select { it.requirements[:subdomain] == 'api' }
 
       rand(0..100_000).times do
         request_time = rand(1.year).seconds.ago
@@ -318,7 +317,7 @@ loop do
           request_body: method.in?(%w[POST PUT PATCH]) ? '{"data":null,"meta":{"sample":true}}' : nil,
           response_signature: SecureRandom.base64,
           response_body: '{"data":null,"errors":[],"meta":{"sample":true}}',
-          status: %w[200 201 204 303 302 307 400 401 403 404 422],
+          status: %w[200 201 204 303 302 307 400 401 403 404 422].sample,
           method:,
           url:,
           environment:,
@@ -330,6 +329,9 @@ loop do
         event_log = EventLog.create!(
           event_type_id: event_types.sample,
           idempotency_key: SecureRandom.hex,
+          created_date: request_time,
+          created_at: request_time,
+          updated_at: Time.current,
           whodunnit: requestor,
           environment:,
           resource:,

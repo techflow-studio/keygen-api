@@ -2,8 +2,9 @@
 
 class License < ApplicationRecord
   include Envented::Callbacks
-  include UnionOf::Macro
-  include Denormalizable
+  include Keygen::PortableClass
+  include AsyncTouchable
+  include Denormalizable::Model
   include Environmental
   include Accountable
   include Limitable
@@ -30,6 +31,7 @@ class License < ApplicationRecord
   has_many :license_entitlements, dependent: :delete_all
   has_many :policy_entitlements, through: :policy
   has_many :tokens, as: :bearer, dependent: :destroy_async
+  has_many :sessions, as: :bearer, dependent: :destroy_async
   has_many :machines, dependent: :destroy_async
   has_many :components, through: :machines
   has_many :processes, through: :machines
@@ -41,14 +43,27 @@ class License < ApplicationRecord
   has_account default: -> { policy&.account_id }, inverse_of: :licenses
   has_role :license
   has_permissions Permission::LICENSE_PERMISSIONS,
-    default: Permission::LICENSE_PERMISSIONS - %w[
-      account.read
-      product.read
-      policy.read
-      user.read
-    ]
+    default: -> license {
+      default_permissions = if license.present?
+                              license.account.settings.default_license_permissions
+                            else
+                              nil
+                            end
+
+      default_permissions.presence || (
+        # we're omitting some for backwards compatibility
+        Permission::LICENSE_PERMISSIONS - %w[
+          account.read
+          product.read
+          policy.read
+          user.read
+        ]
+      )
+  }
 
   denormalizes :product_id, from: :policy
+  denormalizes :policy_id, to: :machines
+
   encrypts :key,
     deterministic: true
 
@@ -218,22 +233,32 @@ class License < ApplicationRecord
     end
   end
 
-  validates :metadata, length: { maximum: 64, message: "too many keys (exceeded limit of 64 keys)" }
   validates :uses, numericality: { greater_than_or_equal_to: 0 }
+
+  validates :metadata,
+    json: {
+      maximum_bytesize: 16.kilobytes,
+      maximum_depth: 4,
+      maximum_keys: 64,
+    }
 
   # Key is immutable so we only need to assert on create
   validates :key,
     exclusion: { in: EXCLUDED_ALIASES, message: "is reserved" },
     uniqueness: { case_sensitive: true, scope: :account_id },
-    length: { minimum: 1, maximum: 100.kilobytes },
+    length: { minimum: 1, maximum: 16.kilobytes },
     unless: -> { key.nil? },
     on: :create
 
   # Non-crypted keys should be 6 character minimum
   validates :key,
-    length: { minimum: 6, maximum: 100.kilobytes },
+    length: { minimum: 6, maximum: 16.kilobytes },
     if: -> { key.present? && !scheme? },
     on: :create
+
+  # NB(ezekg) length limit is larger than other name fields for backwards compat
+  validates :name,
+    length: { maximum: 1.kilobyte }
 
   validates :max_machines,
     numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 2_147_483_647 },
@@ -254,6 +279,16 @@ class License < ApplicationRecord
     numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 2_147_483_647 },
     allow_nil: true,
     if: -> { max_cores_override? }
+
+  validates :max_memory,
+    numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 9_223_372_036_854_775_807 },
+    allow_nil: true,
+    if: -> { max_memory_override? }
+
+  validates :max_disk,
+    numericality: { greater_than_or_equal_to: 1, less_than_or_equal_to: 9_223_372_036_854_775_807 },
+    allow_nil: true,
+    if: -> { max_disk_override? }
 
   validates :max_uses,
     numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 2_147_483_647 },
@@ -465,6 +500,36 @@ class License < ApplicationRecord
       SQL
   }
 
+  scope :activity, -> (inside: nil, outside: nil, before: nil, after: nil) {
+    begin
+      case
+      when inside.present?
+        s = inside.to_s.match?(/\A\d+\z/) ? "PT#{inside.to_s}S".upcase : "P#{inside.to_s.delete_prefix('P').upcase}"
+        d = ActiveSupport::Duration.parse(s)
+
+        active(d.ago)
+      when outside.present?
+        s = outside.to_s.match?(/\A\d+\z/) ? "PT#{outside.to_s}S".upcase : "P#{outside.to_s.delete_prefix('P').upcase}"
+        d = ActiveSupport::Duration.parse(s)
+
+        inactive(d.ago)
+      when before.present?
+        t = before.to_s.match?(/\A\d+\z/) ? Time.at(before.to_i) : before.to_time
+
+        inactive(t)
+      when after.present?
+        t = after.to_s.match?(/\A\d+\z/) ? Time.at(after.to_i) : after.to_time
+
+        active(t)
+      else
+        none
+      end
+    rescue ActiveSupport::Duration::ISO8601Parser::ParsingError,
+           ArgumentError # to_time raises for invalid input
+      none
+    end
+  }
+
   scope :suspended, -> (status = true) { where suspended: ActiveRecord::Type::Boolean.new.cast(status) }
   scope :assigned, -> (status = true) {
     if ActiveRecord::Type::Boolean.new.cast(status)
@@ -509,14 +574,42 @@ class License < ApplicationRecord
       where 'expiry IS NULL OR expiry < ? OR expiry > ?', Time.current, 3.days.from_now
     end
   }
-  scope :expired, -> (status = true) {
-    if ActiveRecord::Type::Boolean.new.cast(status)
-      where 'expiry IS NOT NULL AND expiry < ?', Time.current
-    else
-      where 'expiry IS NULL OR expiry >= ?', Time.current
+  scope :expired, -> (status = true, within: nil, in: nil, before: nil, after: nil, on: nil) {
+    within ||= binding.local_variable_get(:in)
+
+    begin
+      case
+      when within.present?
+        s = within.to_s.match?(/\A\d+\z/) ? "PT#{within.to_s}S".upcase : "P#{within.to_s.delete_prefix('P').upcase}"
+        d = ActiveSupport::Duration.parse(s)
+
+        where 'expiry IS NOT NULL AND expiry < ? AND expiry >= ?', Time.current, d.ago
+      when before.present?
+        t = before.to_s.match?(/\A\d+\z/) ? Time.at(before.to_i) : before.to_time
+
+        where 'expiry IS NOT NULL AND expiry < ? AND expiry <= ?', Time.current, t
+      when after.present?
+        t = after.to_s.match?(/\A\d+\z/) ? Time.at(after.to_i) : after.to_time
+
+        where 'expiry IS NOT NULL AND expiry < ? AND expiry >= ?', Time.current, t
+      when on.present?
+        d = on.to_date
+
+        where 'expiry IS NOT NULL AND expiry < ? AND expiry >= ? AND expiry <= ?', Time.current, d.beginning_of_day, d.end_of_day
+      else
+        if ActiveRecord::Type::Boolean.new.cast(status) # general expired/unexpired scopes
+          where 'expiry IS NOT NULL AND expiry < ?', Time.current
+        else
+          where 'expiry IS NULL OR expiry >= ?', Time.current
+        end
+      end
+    rescue ActiveSupport::Duration::ISO8601Parser::ParsingError,
+           ArgumentError, # to_time raises for invalid input
+           Date::Error
+      none
     end
   }
-  scope :expires, -> (within: nil, in: nil, before: nil, after: nil) {
+  scope :expires, -> (within: nil, in: nil, before: nil, after: nil, on: nil) {
     within ||= binding.local_variable_get(:in)
 
     begin
@@ -534,11 +627,16 @@ class License < ApplicationRecord
         t = after.to_s.match?(/\A\d+\z/) ? Time.at(after.to_i) : after.to_time
 
         where 'expiry IS NOT NULL AND expiry >= ? AND expiry >= ?', Time.current, t
+      when on.present?
+        d = on.to_date
+
+        where 'expiry IS NOT NULL AND expiry >= ? AND expiry <= ?', d.beginning_of_day, d.end_of_day
       else
         none
       end
     rescue ActiveSupport::Duration::ISO8601Parser::ParsingError,
-           ArgumentError # to_time raises for invalid input
+           ArgumentError, # to_time raises for invalid input
+           Date::Error
       none
     end
   }
@@ -603,6 +701,7 @@ class License < ApplicationRecord
   scope :for_license, -> id { where(id: id) }
 
   delegate :requires_check_in?, :check_in_interval, :check_in_interval_count,
+    :check_in_interval_count?, :check_in_interval?,
     :duration, :encrypted?, :legacy_encrypted?, :scheme?, :scheme,
     :strict?, :pool?, :node_locked?, :floating?,
     :always_allow_overage?, :allow_overage?, :allow_1_25x_overage?, :allow_1_5x_overage?, :allow_2x_overage?, :no_overage?,
@@ -614,15 +713,23 @@ class License < ApplicationRecord
     :expire_from_first_activation?,
     :expire_from_first_use?,
     :expire_from_first_download?,
-    :renew_from_expiry?, :renew_from_now?,
+    :renew_from_expiry?, :renew_from_now?, :renew_from_now_if_expired?,
+    :manual_renew?, :no_renew?,
     :supports_token_auth?,
     :supports_license_auth?,
+    :supports_session_auth?,
     :supports_mixed_auth?,
     :supports_auth?,
     :require_heartbeat?,
     to: :policy,
     allow_nil: true
 
+  delegate :max_machines, :max_cores, :max_memory, :max_disk, :max_uses, :max_processes, :max_users,
+    to: :policy,
+    allow_nil: true,
+    prefix: true
+
+  # override permissions reader to intersect with owner's permissions
   def permissions
     return Permission.none unless
       role.present?
@@ -632,30 +739,15 @@ class License < ApplicationRecord
 
     # When license has wildcard permissions, defer to owner.
     return owner.permissions if
-      role.permissions.exists?(action: Permission::WILDCARD_PERMISSION)
+      role.permissions.include?(Permission.wildcard)
 
     # When owner has wildcard permissions, defer to license.
     return role.permissions if
-      owner.permissions.exists?(action: Permission::WILDCARD_PERMISSION)
+      owner.permissions.include?(Permission.wildcard)
 
-    # A license's permission set is the intersection of its owner's role
+    # A license's permission set is the intersection of its owner's
     # permissions and its own permissions.
-    conn = Permission.connection
-
-    # NOTE(ezekg) Rails doesn't support multiple joins on the same table,
-    #             so we have to jump down and do this.
-    Permission.distinct
-              .joins(<<~SQL.squish)
-                INNER JOIN role_permissions license_role_permissions ON
-                  license_role_permissions.role_id       = #{conn.quote role.id} AND
-                  license_role_permissions.permission_id = permissions.id
-              SQL
-              .joins(<<~SQL.squish)
-                INNER JOIN role_permissions user_role_permissions ON
-                  user_role_permissions.role_id       = #{conn.quote owner.role.id} AND
-                  user_role_permissions.permission_id = permissions.id
-              SQL
-              .reorder(nil)
+    Permission.wrap(owner.permissions & role.permissions)
   end
 
   # FIXME(ezekg) Should we eventually rename the user_id column?
@@ -723,32 +815,43 @@ class License < ApplicationRecord
     end
   end
 
-
-  def max_machines  = max_machines_override? ? max_machines_override : policy&.max_machines
+  def max_machines  = max_machines_override? ? max_machines_override : policy_max_machines
   def max_machines? = max_machines.present?
   def max_machines=(value)
     self.max_machines_override = value
   end
 
-  def max_cores  = max_cores_override? ? max_cores_override : policy&.max_cores
+  def max_cores  = max_cores_override? ? max_cores_override : policy_max_cores
   def max_cores? = max_cores.present?
   def max_cores=(value)
     self.max_cores_override = value
   end
 
-  def max_uses  = max_uses_override? ? max_uses_override : policy&.max_uses
+  def max_memory  = max_memory_override? ? max_memory_override : policy_max_memory
+  def max_memory? = max_memory.present?
+  def max_memory=(value)
+    self.max_memory_override = value
+  end
+
+  def max_disk  = max_disk_override? ? max_disk_override : policy_max_disk
+  def max_disk? = max_disk.present?
+  def max_disk=(value)
+    self.max_disk_override = value
+  end
+
+  def max_uses  = max_uses_override? ? max_uses_override : policy_max_uses
   def max_uses? = max_uses.present?
   def max_uses=(value)
     self.max_uses_override = value
   end
 
-  def max_processes  = max_processes_override? ? max_processes_override : policy&.max_processes
+  def max_processes  = max_processes_override? ? max_processes_override : policy_max_processes
   def max_processes? = max_processes.present?
   def max_processes=(value)
     self.max_processes_override = value
   end
 
-  def max_users  = max_users_override? ? max_users_override : policy&.max_users
+  def max_users  = max_users_override? ? max_users_override : policy_max_users
   def max_users? = max_users.present?
   def max_users=(value)
     self.max_users_override = value
@@ -797,29 +900,30 @@ class License < ApplicationRecord
   end
 
   def check_in_overdue?
-    return false unless requires_check_in?
+    return false unless
+      check_in_interval_count? && check_in_interval? &&
+      last_check_in_at? && requires_check_in?
 
     last_check_in_at < check_in_interval_count.send(check_in_interval).ago
-  rescue NoMethodError
-    nil
   end
 
   def next_check_in_at
-    return nil unless requires_check_in?
+    return nil unless
+      check_in_interval_count? && check_in_interval? &&
+      last_check_in_at? && requires_check_in?
 
-    last_check_in_at + check_in_interval_count.send(check_in_interval) rescue nil
+    last_check_in_at + check_in_interval_count.send(check_in_interval)
   end
 
   def check_in!
     return false unless requires_check_in?
 
-    self.last_check_in_at = Time.current
-    save
+    update!(last_check_in_at: Time.current)
   end
 
   def renew!
     return false if
-      expiry.nil? || policy.duration.nil?
+      expiry.nil? || policy.duration.nil? || no_renew?
 
     duration = ActiveSupport::Duration.build(policy.duration)
     now      = Time.current
@@ -829,20 +933,15 @@ class License < ApplicationRecord
       self.expiry = expiry + duration
     when renew_from_now?
       self.expiry = now + duration
+    when renew_from_now_if_expired?
+      self.expiry = (expired? ? now : expiry) + duration
     end
 
-    save
+    save!
   end
 
-  def suspend!
-    self.suspended = true
-    save
-  end
-
-  def reinstate!
-    self.suspended = false
-    save
-  end
+  def suspend!   = update!(suspended: true)
+  def reinstate! = update!(suspended: false)
 
   def transfer!(new_policy)
     self.policy = new_policy
@@ -1009,6 +1108,8 @@ class License < ApplicationRecord
       generate_pkcs1_pss_signed_key! version: 2
     when "ED25519_SIGN"
       generate_ed25519_signed_key!
+    when "ECDSA_P256_SIGN"
+      generate_ecdsa_p256_signed_key!
     end
 
     raise ActiveRecord::RecordInvalid if key.nil?
@@ -1129,22 +1230,28 @@ class License < ApplicationRecord
     self.key = "#{signing_data}.#{encoded_sig}"
   end
 
+  def generate_ecdsa_p256_signed_key!
+    signing_key = OpenSSL::PKey::EC.new(account.ecdsa_private_key)
+    encoded_license_key = Base64.urlsafe_encode64(seed_key)
+    signing_data = "key/#{encoded_license_key}"
+    sig = signing_key.sign(OpenSSL::Digest::SHA256.new, signing_data)
+    encoded_sig = Base64.urlsafe_encode64(sig)
+
+    self.key = "#{signing_data}.#{encoded_sig}"
+  end
+
   def enforce_active_licensed_user_limit_on_account!
     return unless account.trialing_or_free?
 
     active_licensed_user_count = account.active_licensed_user_count
-    active_licensed_user_limit =
-      if account.trialing? && account.billing.card.present?
-        account.plan.max_licenses || account.plan.max_users
-      else
-        50
-      end
+    active_licensed_user_limit = account.plan.max_licenses ||
+                                 account.plan.max_users
 
     return if active_licensed_user_count.nil? ||
               active_licensed_user_limit.nil?
 
     if active_licensed_user_count >= active_licensed_user_limit
-      errors.add :account, :alu_limit_exceeded, message: "Your tier's active licensed user limit of #{active_licensed_user_limit.to_fs(:delimited)} has been reached for your account. Please upgrade to a paid tier and add a payment method at https://app.keygen.sh/billing."
+      errors.add :account, :alu_limit_exceeded, message: "Your tier's active licensed user limit of #{active_licensed_user_limit.to_fs(:delimited)} has been reached for your account. Please upgrade to a paid tier and add a payment method at https://beta.portal.keygen.sh/goto/billing."
 
       throw :abort
     end

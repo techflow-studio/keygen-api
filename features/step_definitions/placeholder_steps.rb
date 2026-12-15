@@ -14,7 +14,6 @@ PLACEHOLDERS = %w[
   component
   machine_process
   process
-  metric
   plan
   policy
   product
@@ -60,6 +59,7 @@ PLACEHOLDERS = %w[
   group
   group_owner
   owner
+  session
 ]
 
 # Matches:
@@ -130,22 +130,35 @@ def parse_placeholders(str, account:, bearer:, crypt:)
         ROTP::TOTP.new(@second_factor.secret).now
       else
         model =
-          if account && resource.singularize != 'account'
-            case resource.singularize
+          if account && !(resource.singularize in 'account' | 'plan') # FIXME(ezekg) it all sucks
+            args = case index
+                   in UUID_RE => id
+                     [:find_by, id:]
+                   in nil
+                     [:sample]
+                   else
+                     [:[], index.to_i]
+                   end
+
+            case resource.singularize.underscore
             when 'constraint'
-              account.release_entitlement_constraints.all.send(*(index.nil? ? [:sample] : [:[], index.to_i]))
+              account.release_entitlement_constraints.all.send(*args)
             when 'component'
-              account.machine_components.all.send(*(index.nil? ? [:sample] : [:[], index.to_i]))
+              account.machine_components.all.send(*args)
             when 'process'
-              account.machine_processes.all.send(*(index.nil? ? [:sample] : [:[], index.to_i]))
+              account.machine_processes.all.send(*args)
             when 'artifact'
-              account.release_artifacts.all.send(*(index.nil? ? [:sample] : [:[], index.to_i]))
+              account.release_artifacts.all.send(*args)
             when 'package'
-              account.release_packages.all.send(*(index.nil? ? [:sample] : [:[], index.to_i]))
+              account.release_packages.all.send(*args)
             when 'engine'
-              account.release_engines.all.send(*(index.nil? ? [:sample] : [:[], index.to_i]))
+              account.release_engines.all.send(*args)
+            when 'request_log'
+              account.request_logs.ordered(:asc).send(*args)
+            when 'event_log'
+              account.event_logs.ordered(:asc).send(*args)
             else
-              account.send(resource.underscore).all.send(*(index.nil? ? [:sample] : [:[], index.to_i]))
+              account.send(resource.underscore).all.send(*args)
             end
           else
             resource.singularize
@@ -219,8 +232,10 @@ def parse_path_placeholders(str, account:, bearer:, crypt:)
             account.release_packages.send(:[], index.to_i).id
           when "engines"
             account.release_engines.send(:[], index.to_i).id
-          when "request-logs"
-            account.request_logs.send(:[], index.to_i).id
+          when "request_logs"
+            account.request_logs.ordered(:asc).send(:[], index.to_i).id
+          when "event_logs"
+            account.event_logs.ordered(:asc).send(:[], index.to_i).id
           when "components"
             account.machine_components.send(:[], index.to_i).id
           when "processes"

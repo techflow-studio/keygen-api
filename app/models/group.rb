@@ -1,4 +1,5 @@
 class Group < ApplicationRecord
+  include Keygen::PortableClass
   include Environmental
   include Accountable
   include Limitable
@@ -22,6 +23,16 @@ class Group < ApplicationRecord
   has_environment
   has_account
 
+  validates :name,
+    length: { minimum: 1, maximum: 255 }
+
+  validates :metadata,
+    json: {
+      maximum_bytesize: 16.kilobytes,
+      maximum_depth: 4,
+      maximum_keys: 64,
+    }
+
   # Give products the ability to read all groups
   scope :for_product, -> id { self }
 
@@ -33,7 +44,7 @@ class Group < ApplicationRecord
         joins(:owners).where(owners: { user_id: u })
       )
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
 
@@ -45,7 +56,18 @@ class Group < ApplicationRecord
     joins(:machines).where(machines: { id: m })
   }
 
-  scope :search_name, -> term {
+  scope :search_id, -> (term) {
+    identifier = term.to_s
+    return none if
+      identifier.empty?
+
+    return where(id: identifier) if
+      UUID_RE.match?(identifier)
+
+    where('groups.id::text ILIKE ?', "%#{sanitize_sql_like(identifier)}%")
+  }
+
+  scope :search_name, -> (term) {
     return none if
       term.blank?
 

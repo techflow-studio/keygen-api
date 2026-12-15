@@ -32,11 +32,11 @@ module Api::V1
         param :attributes, type: :hash do
           param :name, type: :string
           param :key, type: :string
-          param :engine, type: :string, inclusion: { in: %w[pypi tauri] }, optional: true, allow_nil: true,
+          param :engine, type: :string, inclusion: { in: ReleaseEngine::ENGINES }, optional: true, allow_nil: true,
             transform: -> (_, key) {
               [:engine_attributes, { key: }]
             }
-          param :metadata, type: :metadata, allow_blank: true, optional: true
+          param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true
         end
         param :relationships, type: :hash do
           param :product, type: :hash do
@@ -86,11 +86,11 @@ module Api::V1
         param :attributes, type: :hash do
           param :name, type: :string, optional: true
           param :key, type: :string, optional: true
-          param :engine, type: :string, inclusion: { in: %w[pypi] }, optional: true, allow_nil: true,
+          param :engine, type: :string, inclusion: { in: ReleaseEngine::ENGINES }, optional: true, allow_nil: true,
             transform: -> (_, key) {
               [:engine_attributes, { key: }]
             }
-          param :metadata, type: :metadata, allow_blank: true, optional: true
+          param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true
         end
       end
     }
@@ -129,7 +129,7 @@ module Api::V1
     def set_package
       scoped_packages = authorized_scope(current_account.release_packages)
 
-      Current.resource = @package = FindByAliasService.call(
+      @package = Current.resource = FindByAliasService.call(
         scoped_packages,
         id: params[:id],
         aliases: :key,

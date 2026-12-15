@@ -3,8 +3,8 @@
 module Authentication
   extend ActiveSupport::Concern
 
-  include ActionController::HttpAuthentication::Token::ControllerMethods
-  include ActionController::HttpAuthentication::Basic::ControllerMethods
+  include ActionController::HttpAuthentication::Token::ControllerMethods, ActionController::HttpAuthentication::Basic::ControllerMethods
+  include Cookies
 
   def authenticate_with_token!
     case
@@ -14,6 +14,8 @@ module Authentication
       authenticate_or_request_with_http_basic(&method(:http_basic_authenticator))
     when has_license_credentials?
       authenticate_or_request_with_http_license(&method(:http_license_authenticator))
+    when has_cookie_credentials?
+      authenticate_or_request_with_http_cookie(&method(:http_cookie_authenticator))
     else
       authenticate_or_request_with_query_token(&method(:query_token_authenticator))
     end
@@ -27,6 +29,8 @@ module Authentication
       authenticate_with_http_basic(&method(:http_basic_authenticator))
     when has_license_credentials?
       authenticate_with_http_license(&method(:http_license_authenticator))
+    when has_cookie_credentials?
+      authenticate_with_http_cookie(&method(:http_cookie_authenticator))
     else
       authenticate_with_query_token(&method(:query_token_authenticator))
     end
@@ -57,6 +61,16 @@ module Authentication
   end
 
   private
+
+  def authenticate_or_request_with_http_cookie(&auth_procedure)
+    authenticate_with_http_cookie(&auth_procedure) || request_http_token_authentication
+  end
+
+  def authenticate_with_http_cookie(&auth_procedure)
+    session_id = cookies.encrypted[session_cookie_name_for(current_environment)]
+
+    auth_procedure.call(session_id)
+  end
 
   def authenticate_or_request_with_query_token(&auth_procedure)
     authenticate_with_query_token(&auth_procedure) || request_http_token_authentication
@@ -96,18 +110,145 @@ module Authentication
     end
   end
 
-  def http_password_authenticator(username = nil, password = nil)
-    user = current_account.users.for_environment(current_environment, strict: current_environment.nil?)
-                                .find_by(email: "#{username}".downcase)
+  def http_cookie_authenticator(session_id)
+    return nil if
+      current_account.nil? || session_id.blank?
 
-    unless user.present?
+    session = current_account.sessions.for_environment(current_environment)
+                                      .preload(:token, :bearer, :parent)
+                                      .find_by(
+                                        id: session_id,
+                                      )
+
+    @current_http_scheme = :session
+    @current_http_token  = nil
+
+    raise Keygen::Error::UnauthorizedError.new(code: 'SESSION_INVALID') if
+      session.nil? || session.bearer.nil? || session.orphaned?
+
+    raise Keygen::Error::UnauthorizedError.new(code: 'SESSION_EXPIRED', detail: 'Session is expired') if
+      session.expired?
+
+    raise Keygen::Error::ForbiddenError.new(code: 'USER_BANNED', detail: 'User is banned') if
+      session.bearer.respond_to?(:banned?) && session.bearer.banned?
+
+    case
+    when session.bearer.has_role?(:license)
+      raise Keygen::Error::ForbiddenError.new(code: 'SESSION_NOT_ALLOWED', detail: 'Session authentication is not allowed by policy') unless
+        session.bearer.supports_session_auth?
+    end
+
+    if session.last_used_at.nil? || session.last_used_at.before?(1.hour.ago)
+      session.expiry += 1.hour if session.expires_in?(1.hour) # extend expiry while in use until MAX_AGE
+
+      # NB(ezekg) updating async because we may be connected to a read replica
+      session.update_async(
+        last_used_at: Time.current,
+        user_agent: request.user_agent,
+        ip: request.remote_ip,
+      )
+
+      set_session_cookie(session) if session.expiry_changed?
+    end
+
+    # FIXME(ezekg) use Current everywhere instead of current ivars
+    Current.session = @current_session = session
+    Current.token   = @current_token   = session.token
+    Current.bearer  = @current_bearer  = session.bearer
+  end
+
+  def http_password_authenticator(username = nil, password = nil)
+    return nil if
+      current_account.nil?
+
+    # save a query in case the username isn't a valid email
+    unless username in EMAIL_RE => email
       raise Keygen::Error::UnauthorizedError.new(
-        detail: 'email and password must be valid',
-        code: 'CREDENTIALS_INVALID',
+        detail: 'email is required',
+        code: 'EMAIL_REQUIRED',
         header: 'Authorization',
       )
     end
 
+    # single-sign-on is checked before the user lookup to support jit-provisioning
+    if current_account.sso? && current_account.sso_for?(email)
+      redirect = sso_redirect_url_for(email)
+
+      unless redirect.present?
+        raise Keygen::Error::UnauthorizedError.new(
+          detail: 'single sign on is unsupported',
+          code: 'SSO_NOT_SUPPORTED',
+          header: 'Authorization',
+        )
+      end
+
+      raise Keygen::Error::UnauthorizedError.new(
+        detail: 'single sign on is required',
+        code: 'SSO_REQUIRED',
+        header: 'Authorization',
+        links: { redirect: },
+      )
+    end
+
+    user = current_account.users.for_environment(current_environment).union(
+                                  current_account.admins.for_environment(nil), # NB(ezekg) allow global admins to authn everywhere
+                                )
+                                .find_by(
+                                  email: email.downcase,
+                                )
+
+    @current_http_scheme = :password
+    @current_http_token  = nil
+
+    # see below comment i.r.t. leaking user existence being a requirement for determining authn flow
+    unless user.present?
+      raise Keygen::Error::UnauthorizedError.new(
+        detail: 'email must be valid',
+        code: 'EMAIL_INVALID',
+        header: 'Authorization',
+      )
+    end
+
+    # assert single-sign-on even for users not matching account's domains e.g. third-party admins
+    if user.single_sign_on_enabled?
+      redirect = sso_redirect_url_for(user)
+
+      unless redirect.present?
+        raise Keygen::Error::UnauthorizedError.new(
+          detail: 'single sign on is unsupported',
+          code: 'SSO_NOT_SUPPORTED',
+          header: 'Authorization',
+        )
+      end
+
+      raise Keygen::Error::UnauthorizedError.new(
+        detail: 'single sign on is required',
+        code: 'SSO_REQUIRED',
+        header: 'Authorization',
+        links: { redirect: },
+      )
+    end
+
+    # verify password only if the user has one set i.e. they're not a managed user
+    unless user.password?
+      raise Keygen::Error::UnauthorizedError.new(
+        detail: 'password is unsupported',
+        code: 'PASSWORD_NOT_SUPPORTED',
+        header: 'Authorization',
+      )
+    end
+
+    # NOTE(ezekg) yes, this leaks existence of a user... but we send this so that we can
+    #             determine authn flow for an email e.g. password vs single-sign-on
+    if user.password? && password.blank?
+      raise Keygen::Error::UnauthorizedError.new(
+        detail: 'password is required',
+        code: 'PASSWORD_REQUIRED',
+        header: 'Authorization',
+      )
+    end
+
+    # verify second factor before password so that we don't leak correctness
     if user.second_factor_enabled?
       otp = params.dig(:meta, :otp)
       if otp.nil?
@@ -127,15 +268,15 @@ module Authentication
       end
     end
 
-    unless user.password? && user.authenticate(password)
+    unless user.authenticate(password)
       raise Keygen::Error::UnauthorizedError.new(
-        detail: 'email and password must be valid',
-        code: 'CREDENTIALS_INVALID',
+        detail: 'password must be valid',
+        code: 'PASSWORD_INVALID',
         header: 'Authorization',
       )
     end
 
-    @current_bearer = user
+    Current.bearer = @current_bearer = user
   end
 
   def http_basic_authenticator(username = nil, password = nil)
@@ -271,6 +412,13 @@ module Authentication
     raise Keygen::Error::UnauthorizedError.new(code: 'TOKEN_INVALID')
   end
 
+  # NOTE(ezekg) we only support cookie authn from portal origin to prevent CSRF
+  #
+  #             see: https://scotthelme.co.uk/csrf-is-dead/
+  def has_cookie_credentials?
+    request.origin == Keygen::Portal::ORIGIN && cookies.key?(session_cookie_name_for(current_environment))
+  end
+
   def has_bearer_credentials?
     authentication_scheme == 'bearer' || authentication_scheme == 'token'
   end
@@ -290,7 +438,7 @@ module Authentication
     username, password = Base64.decode64(authentication_value.to_s)
                                .split(':', 2)
 
-    # FIXME(ezekg) This will break if tokens ever include the @ symbol
+    # FIXME(ezekg) this will break if tokens ever include the @ symbol
     username in /@/ and password in String
   end
 
@@ -314,5 +462,17 @@ module Authentication
     auth_value = auth_parts.second
 
     auth_value
+  end
+
+  def sso_redirect_url(email) = Keygen::EE::SSO.redirect_url(account: current_account, environment: current_environment, callback_url: sso_callback_url, email:)
+  def sso_redirect_url_for(user_or_email)
+    case user_or_email
+    in User => user
+      sso_redirect_url(user.email)
+    in String => email
+      sso_redirect_url(email)
+    else
+      nil
+    end
   end
 end

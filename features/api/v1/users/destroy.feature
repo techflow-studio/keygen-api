@@ -33,7 +33,7 @@ Feature: Delete user
     And the response should contain a valid signature header for "test1"
     And the current account should have 2 "users"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin deletes one of their users with licenses
@@ -58,7 +58,7 @@ Feature: Delete user
     And the current account should have 1 "license"
     And the current account should have 0 "license-users"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Developer attempts to delete an admin
@@ -128,22 +128,103 @@ Feature: Delete user
     Then the response status should be "204"
     And the current account should have 2 "users"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
-  Scenario: Product attempts to delete one of their users
+  Scenario: Product attempts to delete their user (one product)
     Given the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
+    And the current account has 3 "product"
+    And the current account has 1 "policy" for each "product"
+    And the current account has 1 "license" for each "policy"
+    And the current account has 1 "user"
+    And the current account has 1 "license-user" for the second "license" and the last "user"
+    And I am the second product of account "test1"
+    And I use an authentication token
+    When I send a DELETE request to "/accounts/test1/users/$1"
+    Then the response status should be "204"
+    And the current account should have 0 "users"
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
+
+  Scenario: Product attempts to delete a user (one product)
+    Given the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
+    And the current account has 3 "product"
+    And the current account has 1 "policy" for each "product"
+    And the current account has 1 "license" for each "policy"
+    And the current account has 1 "user"
+    And the current account has 1 "license-user" for the second "license" and the last "user"
+    And I am the first product of account "test1"
+    And I use an authentication token
+    When I send a DELETE request to "/accounts/test1/users/$1"
+    Then the response status should be "403"
+    And the response body should be an array of 1 errors
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Access denied",
+        "detail": "You do not have permission to complete the request (user cannot belong to another product)"
+      }
+      """
+    And the current account should have 1 "user"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
+
+  Scenario: Product attempts to delete their user (many products)
+    Given the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
+    And the current account has 3 "product"
+    And the current account has 1 "policy" for each "product"
+    And the current account has 1 "license" for each "policy"
+    And the current account has 1 "user"
+    And the current account has 1 "license-user" for the first "license" and the last "user"
+    And the current account has 1 "license-user" for the second "license" and the last "user"
+    And I am the first product of account "test1"
+    And I use an authentication token
+    When I send a DELETE request to "/accounts/test1/users/$1"
+    Then the response status should be "403"
+    And the response body should be an array of 1 errors
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Access denied",
+        "detail": "You do not have permission to complete the request (user cannot belong to another product)"
+      }
+      """
+    And the current account should have 1 "user"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
+
+  Scenario: Product attempts to delete a user (no products)
+    Given the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
+    And the current account has 1 "product"
+    And the current account has 1 "user"
+    And I am a product of account "test1"
+    And I use an authentication token
+    When I send a DELETE request to "/accounts/test1/users/$1"
+    Then the response status should be "204"
+    And the current account should have 0 "users"
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
+
+  Scenario: Product attempts to delete an admin
+    Given the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
     And the current account has 1 "product"
     And I am a product of account "test1"
-    And the current account has 2 "webhook-endpoints"
-    And the current account has 3 "users"
     And I use an authentication token
-    When I send a DELETE request to "/accounts/test1/users/$3"
-    Then the response status should be "403"
-    And the current account should have 3 "users"
+    When I send a DELETE request to "/accounts/test1/users/$0"
+    Then the response status should be "404"
+    And the current account should have 1 "admin"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
     And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
 
   Scenario: License attempts to delete their user
     Given the current account is "test1"
@@ -157,7 +238,7 @@ Feature: Delete user
     And the response body should be an array of 1 error
     And the current account should have 1 "user"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License attempts to delete a user
@@ -172,7 +253,7 @@ Feature: Delete user
     And the response body should be an array of 1 error
     And the current account should have 2 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to delete themself
@@ -186,7 +267,7 @@ Feature: Delete user
     And the response body should be an array of 1 error
     And the current account should have 3 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to delete an associated user
@@ -204,7 +285,7 @@ Feature: Delete user
     And the response body should be an array of 1 error
     And the current account should have 3 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to delete another user
@@ -218,7 +299,7 @@ Feature: Delete user
     And the response body should be an array of 1 error
     And the current account should have 3 "users"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to delete themself when they're not the only admin for the account
@@ -231,7 +312,7 @@ Feature: Delete user
     Then the response status should be "204"
     And the current account should have 1 "admin"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to delete themself when they're the only admin for the account
@@ -266,14 +347,13 @@ Feature: Delete user
       """
     When I send a DELETE request to "/accounts/test1/users/$2"
     Then the response status should be "204"
-    And the current account should have 3 "admins"
+    And the current account should have 2 "admins"
 
   @ee
   Scenario: Admin attempts to delete themself when they're the only admin for an isolated environment
     Given the current account is "test1"
     And the current account has 1 isolated "environment"
-    # NOTE(ezekg) Isolated environments automatically have an admin created for them,
-    #             so we're authenticating as the isolated admin here.
+    And the current account has 1 isolated "admin"
     And I am the last admin of account "test1"
     And I use an authentication token
     And I send the following headers:
@@ -281,19 +361,8 @@ Feature: Delete user
       { "Keygen-Environment": "isolated" }
       """
     When I send a DELETE request to "/accounts/test1/users/$1"
-    Then the response status should be "422"
-    And the current account should have 2 "admins"
-    And the first error should have the following properties:
-      """
-        {
-          "title": "Unprocessable resource",
-          "detail": "environment must have at least 1 admin user",
-          "code": "ENVIRONMENT_ADMINS_REQUIRED",
-          "source": {
-            "pointer": "/data/relationships/environment"
-          }
-        }
-      """
+    Then the response status should be "204"
+    And the current account should have 1 "admin"
 
   @ee
   Scenario: Admin attempts to delete themself when they're not the only admin for a shared environment

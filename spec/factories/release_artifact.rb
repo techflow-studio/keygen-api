@@ -14,6 +14,72 @@ FactoryBot.define do
     platform    { build(:platform, key: 'darwin', account:) }
     arch        { build(:arch, key: 'amd64', account:) }
     filetype    { build(:filetype, key: 'dmg', account:) }
+    manifest    { nil }
+
+    trait :pypi_whl do
+      release  { build(:release, :pypi, account:, environment:) }
+      filename { "#{release.name.underscore.parameterize}-#{release.version}.whl" }
+      filesize { rand(25.bytes..25.megabytes) }
+      filetype { build(:filetype, key: 'whl', account:) }
+      platform { nil }
+      arch     { nil }
+    end
+
+    trait :tauri_app do
+      release  { build(:release, :tauri, account:, environment:) }
+      filename { "#{release.name.underscore.parameterize}.app" }
+      filesize { rand(25.bytes..25.megabytes) }
+      filetype { build(:filetype, key: 'app', account:) }
+      platform { build(:platform, key: 'darwin', account:) }
+      arch     { build(:arch, key: 'x86_64', account:) }
+    end
+
+    trait :cli do
+      release  { build(:release, :raw, account:, environment:) }
+      filename { "#{release.name.underscore.parameterize(separator: '_')}_linux_arm64" }
+      filesize { rand(25.bytes..25.megabytes) }
+      filetype { nil }
+      platform { build(:platform, key: 'linux', account:) }
+      arch     { build(:arch, key: 'arm64', account:) }
+    end
+
+    trait :gem do
+      release  { build(:release, :rubygems, account:, environment:) }
+      filename { "#{release.name.underscore.parameterize(separator: '_')}-#{release.version}.gem" }
+      filesize { rand(1.kilobyte..32.megabytes) }
+      filetype { build(:filetype, key: 'gem', account:) }
+      platform { build(:platform, key: %w[ruby java jruby mswin mswin64].sample) }
+      arch     { nil }
+    end
+
+    trait :npm_package do
+      release  { build(:release, :npm, account:, environment:) }
+      filename { "#{release.name.underscore.parameterize}-#{release.version}.tgz" }
+      filesize { rand(1.kilobyte..32.megabytes) }
+      filetype { build(:filetype, key: 'tgz', account:) }
+      platform { nil }
+      arch     { nil }
+    end
+
+    trait :oci_image do
+      release  { build(:release, :oci, account:, environment:) }
+      filename { "#{release.name.underscore.parameterize}.tar" }
+      filesize { rand(1.megabyte..512.megabytes) }
+      filetype { build(:filetype, key: 'tar', account:) }
+      platform { nil }
+      arch     { nil }
+    end
+
+    trait :with_manifest do
+      after :create do |artifact|
+        next if artifact.engine.nil?
+
+        case
+        when artifact.engine.gem?
+          create(:manifest, :gemspec, account: release.account, artifact:)
+        end
+      end
+    end
 
     trait :darwin do
       platform { build(:platform, key: 'darwin', account:) }
@@ -43,7 +109,17 @@ FactoryBot.define do
       status { 'WAITING' }
     end
 
+    trait :processing do
+      content_type   { Mime[filetype&.key].to_s.presence || 'application/octet-stream' }
+      content_length { filesize.presence || 1.megabyte }
+
+      status { 'PROCESSING' }
+    end
+
     trait :uploaded do
+      content_type   { Mime[filetype&.key].to_s.presence || 'application/octet-stream' }
+      content_length { filesize.presence || 1.megabyte }
+
       status { 'UPLOADED' }
     end
 

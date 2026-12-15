@@ -5,9 +5,11 @@ class Token < ApplicationRecord
 
   TOKEN_DURATION = 2.weeks
 
+  include AsyncDestroyable
   include Environmental
   include Accountable
   include Tokenable
+  include Denormalizable::Model
   include Limitable
   include Orderable
   include Pageable
@@ -17,9 +19,18 @@ class Token < ApplicationRecord
   belongs_to :bearer,
     polymorphic: true
 
+  # FIXME(ezekg) sessions must come before permissions otherwise autosave breaks
+  has_many :sessions,
+    dependent: :destroy_async,
+    autosave: true
+
   has_many :token_permissions,
     dependent: :delete_all,
     autosave: true
+
+  has_many :permissions, through: :token_permissions do
+    def actions = loaded? ? collect(&:action) : super
+  end
 
   has_environment default: -> {
     case bearer
@@ -36,7 +47,10 @@ class Token < ApplicationRecord
     # Default to wildcard permission but allow all
     default: %w[*]
 
-  accepts_nested_attributes_for :token_permissions, reject_if: :reject_associated_records_for_token_permissions
+  denormalizes :name,
+    from: :role, through: :bearer, as: :bearer_role
+
+  accepts_nested_attributes_for :token_permissions
   tracks_nested_attributes_for :token_permissions
 
   tracks_attributes :expiry
@@ -55,7 +69,6 @@ class Token < ApplicationRecord
 
   attr_reader :raw
 
-  validates :account, presence: true
   validates :bearer,
     presence: { message: 'must exist' },
     scope: { by: :account_id }
@@ -79,6 +92,9 @@ class Token < ApplicationRecord
   validates :max_deactivations, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true, allow_blank: true, if: :activation_token?
   validates :activations, numericality: { greater_than_or_equal_to: 0 }, if: :activation_token?
   validates :deactivations, numericality: { greater_than_or_equal_to: 0 }, if: :activation_token?
+
+  validates :name,
+    length: { maximum: 255 }
 
   validate on: :update, if: :activation_token? do |token|
     next if token&.activations.nil? || token.max_activations.nil?
@@ -123,25 +139,21 @@ class Token < ApplicationRecord
     end
   }
 
-  scope :for_product, -> id { for_bearer(Product.name, id) }
-  scope :for_license, -> id { for_bearer(License.name, id) }
-  scope :for_user,    -> id { for_bearer(User.name, id) }
+  scope :for_product, -> id { for_bearer(type: Product.name, id:) }
+  scope :for_license, -> id { for_bearer(type: License.name, id:) }
+  scope :for_user,    -> id { for_bearer(type: User.name, id:) }
 
-  scope :for_bearer, -> *terms {
-    case terms
-    in [ActiveRecord::Base => bearer]
-      where(bearer:)
-    in [Hash => params]
-      for_bearer(params.symbolize_keys.values_at(:type, :id))
-    in [[String | Symbol => type, String => id]]
-      for_bearer_type(type).for_bearer_id(id)
-    in [String | Symbol => type, String => id]
-      for_bearer_type(type).for_bearer_id(id)
-    in [String => id]
-      for_bearer_id(id)
-    else
-      none
-    end
+  scope :for_bearer, -> (bearer = nil, type: nil, id: nil, role: nil) {
+    return where(bearer:) if bearer in ActiveRecord::Base
+    return none if
+      type.blank? && id.blank? && role.blank?
+
+    scope = all
+    scope = scope.for_bearer_type(type)  if type.present?
+    scope = scope.for_bearer_id(id)      if id.present?
+    scope = scope.for_bearer_role(*role) if role.present?
+
+    scope
   } do
     def environments = for_bearer_type(:environment)
     def products     = for_bearer_type(:product)
@@ -163,6 +175,17 @@ class Token < ApplicationRecord
       bearer_id.empty?
 
     where(bearer_id: bearer_id)
+  }
+
+  scope :for_bearer_role, -> *roles {
+    names = roles.map { it.to_s.underscore } # support multiple roles
+                 .compact_blank
+                 .uniq
+
+    return none if
+      names.empty?
+
+    where(bearer_role: names)
   }
 
   delegate :role, :role_permissions,
@@ -195,37 +218,28 @@ class Token < ApplicationRecord
     end
 
     assign_attributes(
-      token_permissions_attributes: permission_ids.map {{ permission_id: _1 }},
+      token_permissions_attributes: permission_ids.map {{ permission_id: it }},
     )
   end
 
+  # override permissions reader to intersect with bearer's permissions
   def permissions
     return pending_permissions if
       token_permissions_attributes_assigned?
 
-    # When the token has a wildcard permission, defer to role.
-    return role.permissions if
-      token_permissions.joins(:permission)
-                       .exists?(permission: {
-                         action: Permission::WILDCARD_PERMISSION,
-                       })
+    perms = super
 
-    # When the role has a wildcard permission, defer to token.
-    return Permission.distinct.joins(:token_permissions).where(token_permissions: { token_id: id }).reorder(nil) if
-      role_permissions.joins(:permission)
-                      .exists?(permission: {
-                        action: Permission::WILDCARD_PERMISSION,
-                      })
+    # When the token has a wildcard permission, defer to bearer.
+    return bearer.permissions if
+      perms.include?(Permission.wildcard)
 
-    # A token's permission set is the intersection of its bearer's role
+    # When the bearer has a wildcard permission, defer to token.
+    return perms if
+      bearer.permissions.include?(Permission.wildcard)
+
+    # A token's permission set is the intersection of its bearer's
     # permissions and its own token permissions.
-    Permission.distinct
-              .joins(:role_permissions, :token_permissions)
-              .where(
-                role_permissions: { role_id: role.id },
-                token_permissions: { token_id: id },
-              )
-              .reorder(nil)
+    Permission.wrap(bearer.permissions & perms)
   end
 
   def pending_permissions
@@ -233,13 +247,13 @@ class Token < ApplicationRecord
       token_permissions_attributes_assigned?
 
     Permission.where(
-      id: token_permissions_attributes.collect { _1[:permission_id] },
+      id: token_permissions_attributes.collect { it[:permission_id] },
     )
   end
 
   def permission_ids
     if token_permissions_attributes_assigned?
-      token_permissions_attributes.collect { _1[:permission_id] }
+      token_permissions_attributes.collect { it[:permission_id] }
     else
       token_permissions.collect(&:permission_id)
     end
@@ -258,7 +272,8 @@ class Token < ApplicationRecord
         32
       end
 
-    @raw, enc = generate_hashed_token :digest, length: length, version: version do |token|
+    # store ephemeral raw value and persist digest value
+    @raw, digest = generate_hashed_token :digest, length: length, version: version do |token|
       case version
       when "v1"
         "#{account.id.delete "-"}.#{id.delete "-"}.#{token}"
@@ -269,16 +284,33 @@ class Token < ApplicationRecord
       end
     end
 
-    self.digest = enc
-    save!
+    self.digest = digest
 
-    raw
+    save!
   end
 
-  def regenerate!(**kwargs)
+  def regenerate!(session: nil, **)
     self.expiry = Time.current + TOKEN_DURATION if expiry.present?
 
-    generate! **kwargs
+    transaction do
+      # FIXME(ezekg) quirk: https://stackoverflow.com/a/78727914/3247081
+      sessions.delete_all(:delete_all) # expire all of the token's sessions
+
+      # rebuild the session if its token matches the regenerated token
+      new_session = if session.present? && session.token == self
+                      sessions.build(
+                        environment: session.environment,
+                        parent: session,
+                        expiry: session.expiry, # don't implicitly extend session
+                        user_agent: session.user_agent,
+                        ip: session.ip,
+                      )
+                    end
+
+      generate!(**) # implicit save!
+
+      new_session
+    end
   end
 
   def expired?
@@ -339,11 +371,12 @@ class Token < ApplicationRecord
     bearer.has_role? :user
   end
 
-  def activation_token?
+  def license_token?
     return false if orphaned_token?
 
     bearer.has_role? :license
   end
+  alias :activation_token? :license_token?
 
   def kind
     case
@@ -409,7 +442,7 @@ class Token < ApplicationRecord
 
   def set_default_permissions
     assign_attributes(
-      token_permissions_attributes: default_permission_ids.map {{ permission_id: _1 }},
+      token_permissions_attributes: default_permission_ids.map {{ permission_id: it }},
     )
   end
 
@@ -420,18 +453,6 @@ class Token < ApplicationRecord
                   else
                     nil
                   end
-  end
-
-  ##
-  # reject_associated_records_for_token_permissions rejects duplicate token permissions.
-  def reject_associated_records_for_token_permissions(attrs)
-    return if
-      new_record?
-
-    token_permissions.exists?(
-      # Make sure we only select real columns, not e.g. _destroy.
-      attrs.slice(attributes.keys),
-    )
   end
 
   ##
@@ -446,14 +467,16 @@ class Token < ApplicationRecord
 
       # FIXME(ezekg) Can't use token_permissions.upsert_all at this point, because for
       #              some reason token_id ends up being nil. Instead, we'll use the
-      #              class method and then call reload.
+      #              class method and then reset the stale associations.
       TokenPermission.upsert_all(
-        token_permissions_attributes.map { _1.merge(token_id: id) },
+        token_permissions_attributes.map { it.merge(token_id: id) },
         record_timestamps: true,
         on_duplicate: :skip,
       )
 
-      reload
+      # reset stale associations after the bulk upsert
+      token_permissions.reset
+      permissions.reset
     end
   end
 end

@@ -5,7 +5,9 @@ module Api::V1
     include ActionController::HttpAuthentication::Basic::ControllerMethods
     include ActionController::HttpAuthentication::Token::ControllerMethods
 
-    has_scope(:bearer, type: :any) { |c, s, v| s.for_bearer(v) }
+    has_scope(:bearer, type: :hash) { |c, s, v|
+      s.for_bearer(**v.symbolize_keys.slice(:type, :id, :role))
+    }
 
     before_action :scope_to_current_account!
     before_action :require_active_subscription!, only: %i[index regenerate regenerate_current]
@@ -14,7 +16,7 @@ module Api::V1
     before_action :set_token, only: %i[show regenerate revoke]
 
     def index
-      tokens = apply_pagination(authorized_scope(apply_scopes(current_account.tokens)).preload(:account, bearer: %i[role]))
+      tokens = apply_pagination(authorized_scope(apply_scopes(current_account.tokens)).preload(:account, :permissions, bearer: { role: :permissions, owner: { role: :permissions } }))
       authorize! tokens
 
       render jsonapi: tokens
@@ -31,14 +33,14 @@ module Api::V1
 
       param :data, type: :hash, optional: true do
         param :type, type: :string, inclusion: { in: %w[token tokens] }
-        param :attributes, type: :hash do
+        param :attributes, type: :hash, optional: true do
           param :expiry, type: :time, allow_nil: true, optional: true, coerce: true
           param :name, type: :string, allow_nil: true, optional: true
           Keygen.ee do |license|
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? } do
+            param :permissions, type: :array, optional: true do
               items type: :string
             end
           end
@@ -68,21 +70,26 @@ module Api::V1
       end
     }
     def generate
-      kwargs = token_params.slice(
-        :environment_id,
-        :bearer_type,
-        :bearer_id,
-        :permissions,
-        :expiry,
-        :name,
-      )
-
-      token = current_account.tokens.new(bearer: current_bearer, **kwargs)
+      token = current_account.tokens.new(bearer: current_bearer, **token_params)
       authorize! token,
         context: { bearer: current_bearer },
         with: TokenPolicy
 
+      # NOTE(ezekg) we only support session/cookie authn from portal origin
+      session = if request.origin == Keygen::Portal::ORIGIN && token.bearer == current_bearer
+                  token.sessions.build(
+                    environment: token.environment,
+                    parent: current_session,
+                    # TODO(ezekg) make default session expiry configurable
+                    expiry: token.expiry.presence || current_session&.expiry || 1.week.from_now,
+                    user_agent: request.user_agent,
+                    ip: request.remote_ip,
+                  )
+                end
+
       if token.save
+        set_session_cookie(session) if session in Session # lol nice
+
         BroadcastEventService.call(
           event: 'token.generated',
           account: current_account,
@@ -93,11 +100,9 @@ module Api::V1
       else
         render_unprocessable_resource token
       end
-    rescue ArgumentError # Catch null bytes (Postgres throws an argument error)
-      render_bad_request
     end
 
-    # FIXME(ezekg) Deprecate this route.
+    # FIXME(ezekg) deprecate this route
     def regenerate_current
       raise Keygen::Error::NotFoundError.new(model: Token.name) unless
         current_token.present?
@@ -105,7 +110,9 @@ module Api::V1
       authorize! current_token,
         to: :regenerate?
 
-      current_token.regenerate!
+      if session = current_token.regenerate!(session: current_session)
+        set_session_cookie(session)
+      end
 
       BroadcastEventService.call(
         event: 'token.regenerated',
@@ -119,7 +126,10 @@ module Api::V1
     def regenerate
       authorize! token
 
-      token.regenerate!
+      # expire current session and generate a new one if we're revoking its token
+      if session = token.regenerate!(session: current_session)
+        set_session_cookie(session) if session.bearer == current_bearer
+      end
 
       BroadcastEventService.call(
         event: 'token.regenerated',
@@ -138,6 +148,11 @@ module Api::V1
         account: current_account,
         resource: token,
       )
+
+      # expire current session cookies if we're revoking its token
+      if current_session.present? && current_session.token == token
+        unset_session_cookies(current_session)
+      end
 
       token.destroy
     end

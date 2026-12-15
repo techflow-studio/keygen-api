@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Base image
-FROM ruby:3.2.4-alpine as base
+FROM ruby:3.4.13-alpine AS base
 
 ENV BUNDLE_WITHOUT="development:test" \
     BUNDLE_PATH="/usr/local/bundle" \
@@ -9,7 +9,7 @@ ENV BUNDLE_WITHOUT="development:test" \
     RAILS_ENV="production"
 
 # Build stage
-FROM base as build
+FROM base AS build
 
 WORKDIR /app
 COPY ./Gemfile /app/Gemfile
@@ -21,10 +21,13 @@ RUN apk add --no-cache \
   build-base \
   libxml2-dev \
   libxslt-dev \
+  yaml-dev \
   tzdata \
   openssl \
   postgresql-dev \
-  libc6-compat && \
+  libc6-compat \
+  libstdc++ \
+  xz-libs && \
   bundle config --global without "${BUNDLE_WITHOUT}"  && \
   bundle config --global path "${BUNDLE_PATH}" && \
   bundle config --global deployment "${BUNDLE_DEPLOYMENT}" && \
@@ -49,7 +52,11 @@ RUN apk add --no-cache \
   bash \
   postgresql-client \
   tzdata \
-  libc6-compat && \
+  libc6-compat \
+  xz-libs \
+  libxml2 \
+  libxslt \
+  libstdc++ && \
   adduser -h /app -g keygen -u 1000 -s /bin/bash -D keygen
 
 COPY --from=build --chown=keygen:keygen \

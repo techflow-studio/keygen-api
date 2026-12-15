@@ -11,7 +11,7 @@ describe License, type: :model do
   it_behaves_like :encryptable
   it_behaves_like :dirtyable
 
-  describe '#environment=' do
+  describe '#environment=', only: :ee do
     context 'on create' do
       it 'should apply default environment matching policy' do
         environment = create(:environment, account:)
@@ -98,6 +98,15 @@ describe License, type: :model do
 
         expect(license.product_id).to eq policy.product_id
       end
+
+      it 'should denormalize policy to machines' do
+        policy  = create(:policy, account:)
+        license = build(:license, policy:, account:, machines: build_list(:machine, 10, account:))
+
+        license.machines.each do |machine|
+          expect(machine.policy_id).to eq license.policy_id
+        end
+      end
     end
 
     context 'on create' do
@@ -116,9 +125,21 @@ describe License, type: :model do
 
         expect(license.product_id).to eq policy.product_id
       end
+
+      it 'should denormalize policy to machines' do
+        policy  = create(:policy, account:)
+        license = create(:license, policy:, account:, machines: build_list(:machine, 10, account:))
+
+        license.machines.each do |machine|
+          expect(machine.policy_id).to eq license.policy_id
+        end
+      end
     end
 
     context 'on update' do
+      before { Sidekiq::Testing.inline! }
+      after  { Sidekiq::Testing.fake! }
+
       it 'should denormalize product from policy' do
         policy  = create(:policy, account:)
         license = create(:license, account:)
@@ -126,6 +147,36 @@ describe License, type: :model do
         license.update!(policy:)
 
         expect(license.product_id).to eq policy.product_id
+      end
+
+      it 'should denormalize policy to machines' do
+        policy  = create(:policy, account:)
+        license = create(:license, account:, machines: build_list(:machine, 10, account:))
+
+        perform_enqueued_jobs only: Denormalizable::DenormalizeAsyncJob do
+          license.update!(policy:)
+        end
+
+        license.reload.machines.each do |machine|
+          expect(machine.policy_id).to eq license.policy_id
+        end
+      end
+
+      it "should not denormalize policy to other licenses' machines" do
+        license = create(:license, account:, machines: build_list(:machine, 3, account:))
+        other   = create(:license, account:, machines: build_list(:machine, 3, account:))
+
+        perform_enqueued_jobs only: Denormalizable::DenormalizeAsyncJob do
+          license.update!(policy: create(:policy, account:))
+        end
+
+        license.reload.machines.each do |machine|
+          expect(machine.policy_id).to eq license.policy_id
+        end
+
+        other.reload.machines.each do |machine|
+          expect(machine.policy_id).to eq other.policy_id
+        end
       end
     end
   end
@@ -220,6 +271,17 @@ describe License, type: :model do
           actions = license.permissions.actions
 
           expect(actions).to match_array %w[license.read license.validate]
+        end
+      end
+
+      context 'with default license permissions override' do
+        before { create(:setting, key: :default_license_permissions, value: %w[license.validate machine.create], account:) }
+
+        it 'should override default permissions' do
+          license = create(:license, account:)
+          actions = license.permissions.actions
+
+          expect(actions).to match_array account.settings.default_license_permissions
         end
       end
     end
@@ -345,6 +407,181 @@ describe License, type: :model do
 
     it 'should return banned licenses' do
       expect(License.with_status(:banned).count).to eq 3
+    end
+  end
+
+  describe 'atomic counter caches', :skip_transaction_cleaner do
+    let(:license) { create(:license, account:) }
+
+    describe '#machines_core_count' do
+      it 'handles concurrent creates atomically' do
+        threads = 10.times.map do
+          Thread.new { create(:machine, account:, license:, cores: 5) }
+        end
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_core_count).to eq(50)
+        expect(license.machines.sum(:cores)).to eq(50)
+      end
+
+      it 'handles concurrent updates atomically' do
+        machines = 10.times.map { create(:machine, account:, license:, cores: 2) }
+
+        threads = machines.map do |machine|
+          Thread.new { machine.update!(cores: 4) }
+        end
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_core_count).to eq(40)
+        expect(license.machines.sum(:cores)).to eq(40)
+      end
+
+      it 'handles concurrent deletes atomically' do
+        machines = 10.times.map { create(:machine, account:, license:, cores: 32) }
+
+        threads = machines.map do |machine|
+          Thread.new { machine.destroy! }
+        end
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_core_count).to eq(0)
+        expect(license.machines.sum(:cores)).to eq(0)
+      end
+
+      it 'handles mixed concurrent operations atomically' do
+        machines = 5.times.map { create(:machine, account:, license:, cores: 5) }
+
+        threads = []
+        threads << Thread.new { 5.times { machines << create(:machine, account:, license:, cores: 5) } }
+        threads << Thread.new { machines.first(2).each { it.update!(cores: 1) } }
+        threads << Thread.new { machines.last(2).each { it.destroy! } }
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_core_count).to eq(32)
+        expect(license.machines.sum(:cores)).to eq(32)
+      end
+    end
+
+    describe '#machines_memory_count' do
+      it 'handles concurrent creates atomically' do
+        threads = 10.times.map do
+          Thread.new { create(:machine, account:, license:, memory: 5.megabytes) }
+        end
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_memory_count).to eq(50.megabytes)
+        expect(license.machines.sum(:memory)).to eq(50.megabytes)
+      end
+
+      it 'handles concurrent updates atomically' do
+        machines = 10.times.map { create(:machine, account:, license:, memory: 2.megabytes) }
+
+        threads = machines.map do |machine|
+          Thread.new { machine.update!(memory: 4.megabytes) }
+        end
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_memory_count).to eq(40.megabytes) # 10 machines * 4096
+        expect(license.machines.sum(:memory)).to eq(40.megabytes)
+      end
+
+      it 'handles concurrent deletes atomically' do
+        machines = 10.times.map { create(:machine, account:, license:, memory: 512.megabyte) }
+
+        threads = machines.map do |machine|
+          Thread.new { machine.destroy! }
+        end
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_memory_count).to eq(0)
+        expect(license.machines.sum(:memory)).to eq(0)
+      end
+
+      it 'handles mixed concurrent operations atomically' do
+        machines = 5.times.map { create(:machine, account:, license:, memory: 5.megabyte) }
+
+        threads = []
+        threads << Thread.new { 5.times { machines << create(:machine, account:, license:, memory: 5.megabytes) } }
+        threads << Thread.new { machines.first(2).each { it.update!(memory: 1.megabytes) } }
+        threads << Thread.new { machines.last(2).each { it.destroy! } }
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_memory_count).to eq(32.megabytes)
+        expect(license.machines.sum(:memory)).to eq(32.megabytes)
+      end
+    end
+
+    describe '#machines_disk_count' do
+      it 'handles concurrent creates atomically' do
+        threads = 10.times.map do
+          Thread.new { create(:machine, account:, license:, disk: 5.gigabytes) }
+        end
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_disk_count).to eq(50.gigabytes)
+        expect(license.machines.sum(:disk)).to eq(50.gigabytes)
+      end
+
+      it 'handles concurrent updates atomically' do
+        machines = 10.times.map { create(:machine, account:, license:, disk: 2.gigabytes) }
+
+        threads = machines.map do |machine|
+          Thread.new { machine.update!(disk: 4.gigabytes) }
+        end
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_disk_count).to eq(40.gigabytes)
+        expect(license.machines.sum(:disk)).to eq(40.gigabytes)
+      end
+
+      it 'handles concurrent deletes atomically' do
+        machines = 10.times.map { create(:machine, account:, license:, disk: 512.gigabytes) }
+
+        threads = machines.map do |machine|
+          Thread.new { machine.destroy! }
+        end
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_disk_count).to eq(0)
+        expect(license.machines.sum(:disk)).to eq(0)
+      end
+
+      it 'handles mixed concurrent operations atomically' do
+        machines = 5.times.map { create(:machine, account:, license:, disk: 5.gigabytes) }
+
+        threads = []
+        threads << Thread.new { 5.times { machines << create(:machine, account:, license:, disk: 5.gigabytes) } }
+        threads << Thread.new { machines.first(2).each { it.update!(disk: 1.gigabyte) } }
+        threads << Thread.new { machines.last(2).each { it.destroy! } }
+
+        threads.each(&:join)
+        license.reload
+
+        expect(license.machines_disk_count).to eq(32.gigabytes)
+        expect(license.machines.sum(:disk)).to eq(32.gigabytes)
+      end
     end
   end
 end

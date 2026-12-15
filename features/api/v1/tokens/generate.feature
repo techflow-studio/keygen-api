@@ -48,7 +48,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 4 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin generates a new token via token authentication
@@ -76,7 +76,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 4 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin generates a named token
@@ -105,7 +105,7 @@ Feature: Generate authentication token
       { "name": "Client Token" }
       """
     And sidekiq should have 4 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -137,7 +137,7 @@ Feature: Generate authentication token
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -169,7 +169,7 @@ Feature: Generate authentication token
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -201,7 +201,7 @@ Feature: Generate authentication token
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -251,7 +251,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -301,7 +301,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin generates a token without a bearer
@@ -339,7 +339,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -385,7 +385,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": null }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -428,7 +428,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -466,18 +466,17 @@ Feature: Generate authentication token
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
   Scenario: Global admin generates a token for an isolated environment
     Given the current account is "test1"
     And the current account has 1 isolated "environment"
-    And the current account has 1 global "admin"
     And I send the following headers:
       """
       {
-        "Authorization": "Basic \"$users[-1].email:password\"",
+        "Authorization": "Basic \"$users[0].email:password\"",
         "Keygen-Environment": "isolated"
       }
       """
@@ -492,15 +491,73 @@ Feature: Generate authentication token
         }
       }
       """
-    Then the response status should be "401"
+    Then the response status should be "201"
+    And the response body should be a "token" with the following relationships:
+      """
+      {
+        "environment": {
+          "links": { "related": "/v1/accounts/$account/environments/$environments[0]" },
+          "data": { "type": "environments", "id": "$environments[0]" }
+        },
+        "bearer": {
+          "links": { "related": "/v1/accounts/$account/users/$users[0]" },
+          "data": { "type": "users", "id": "$users[0]" }
+        }
+      }
+      """
     And the response should contain a valid signature header for "test1"
     And the response should contain the following headers:
       """
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
     And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
+
+  @ee
+  Scenario: Global admin generates a token for an isolated environment via token authentication
+    Given the current account is "test1"
+    And the current account has 1 isolated "environment"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "tokens",
+          "attributes": {
+            "name": "Isolated Token"
+          },
+          "relationships": {
+            "environment": {
+              "data": { "type": "environments", "id": "$environments[0]" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "token" with the following relationships:
+      """
+      {
+        "environment": {
+          "links": { "related": "/v1/accounts/$account/environments/$environments[0]" },
+          "data": { "type": "environments", "id": "$environments[0]" }
+        },
+        "bearer": {
+          "links": { "related": "/v1/accounts/$account/users/$users[0]" },
+          "data": { "type": "users", "id": "$users[0]" }
+        }
+      }
+      """
+    And the response should contain a valid signature header for "test1"
+    And the response should not contain the following headers:
+      """
+      { "Keygen-Environment": "isolated" }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
 
   @ee
   Scenario: Shared admin generates a token for an shared environment
@@ -542,7 +599,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -575,7 +632,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -617,7 +674,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -656,7 +713,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": null }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -685,7 +742,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": null }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -714,7 +771,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": null }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -759,7 +816,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -771,7 +828,7 @@ Feature: Generate authentication token
     And I send the following headers:
       """
       {
-        "Authorization": "Basic \"$users[2].email:password\"",
+        "Authorization": "Basic \"$users[1].email:password\"",
         "Keygen-Environment": "shared"
       }
       """
@@ -805,7 +862,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -850,7 +907,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -894,7 +951,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": null }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -939,7 +996,7 @@ Feature: Generate authentication token
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -950,7 +1007,7 @@ Feature: Generate authentication token
     And I send the following headers:
       """
       {
-        "Authorization": "Basic \"$users[2].email:password\"",
+        "Authorization": "Basic \"$users[1].email:password\"",
         "Keygen-Environment": "isolated"
       }
       """
@@ -970,14 +1027,21 @@ Feature: Generate authentication token
         }
       }
       """
-    Then the response status should be "401"
+    Then the response status should be "403"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Access denied",
+        "detail": "You do not have permission to complete the request (record environment is not compatible with the current environment)"
+      }
+      """
     And the response should contain a valid signature header for "test1"
     And the response should contain the following headers:
       """
       { "Keygen-Environment": "isolated" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -1013,7 +1077,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -1049,7 +1113,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1072,20 +1136,13 @@ Feature: Generate authentication token
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 error
-    And the first error should have the following properties:
+    Then the response status should be "201"
+    And the response body should be a "token" with the following attributes:
       """
-      {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
-        }
-      }
+      { "permissions": ["license.validate"] }
       """
-    And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 4 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1111,12 +1168,10 @@ Feature: Generate authentication token
     Then the response status should be "201"
     And the response body should be a "token" with the following attributes:
       """
-      {
-        "permissions": ["license.validate"]
-      }
+      { "permissions": ["license.validate"] }
       """
     And sidekiq should have 4 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin with 2FA enabled generates a new token via basic authentication without an OTP code
@@ -1216,7 +1271,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Sales generates a new token via basic authentication
@@ -1238,7 +1293,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Support generates a new token via basic authentication
@@ -1260,7 +1315,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Read-only generates a new token via basic authentication
@@ -1281,7 +1336,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin generates a new token with a custom expiry via basic authentication
@@ -1311,8 +1366,259 @@ Feature: Generate authentication token
       { "kind": "admin-token" }
       """
     And sidekiq should have 3 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin generates a new token for an invalid product
+    Given the current account is "test1"
+    And I am an admin of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "relationships": {
+            "bearer": {
+              "data": { "type": "product", "id": "2845d39b-050f-417a-8f06-a50f31c2b792" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
+
+  Scenario: Product generates a new token for themselves
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And I am a product of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
+
+  Scenario: Product generates a new token for a product
+    Given the current account is "test1"
+    And the current account has 2 "products"
+    And I am a product of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "relationships": {
+            "bearer": {
+              "data": { "type": "product", "id": "$products[1]" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
+
+  Scenario: Product generates a new token for their license
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for the last "product"
+    And the current account has 1 "license" for the last "policy"
+    And I am a product of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "relationships": {
+            "bearer": {
+              "data": { "type": "licenses", "id": "$licenses[0]" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "token" with the following relationships:
+      """
+      {
+        "bearer": {
+          "links": { "related": "/v1/accounts/$account/licenses/$licenses[0]" },
+          "data": { "type": "licenses", "id": "$licenses[0]" }
+        }
+      }
+      """
+    And the response body should be a "token" with the following attributes:
+      """
+      { "kind": "activation-token" }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
+
+  Scenario: Product generates a new token for a license
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "license"
+    And I am a product of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "relationships": {
+            "bearer": {
+              "data": { "type": "licenses", "id": "$licenses[0]" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
+
+  Scenario: Product generates a new token for an admin
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "admin"
+    And I am a product of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "relationships": {
+            "bearer": {
+              "data": { "type": "users", "id": "$users[1]" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
+
+  Scenario: Product generates a new token for their user
+    Given the current account is "test1"
+    And the current account has 1 "user"
+    And the current account has 1 "license" for the last "user" as "owner"
+    And I am a product of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "relationships": {
+            "bearer": {
+              "data": { "type": "user", "id": "$users[1]" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "token" with the following relationships:
+      """
+      {
+        "bearer": {
+          "links": { "related": "/v1/accounts/$account/users/$users[1]" },
+          "data": { "type": "users", "id": "$users[1]" }
+        }
+      }
+      """
+    And the response body should be a "token" with the following attributes:
+      """
+      { "kind": "user-token" }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
+
+  Scenario: Product generates a new token for a user
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "user"
+    And I am a product of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "relationships": {
+            "bearer": {
+              "data": { "type": "user", "id": "$users[1]" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
+
+  Scenario: Product generates a new token for an invalid user
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "user"
+    And I am a product of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "relationships": {
+            "bearer": {
+              "data": { "type": "user", "id": "0ea6a022-5fa1-42f2-9bf0-b0a3c5bbcc24" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
+
+  Scenario: Product generates a new token for an environment
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "environment"
+    And I am a product of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "relationships": {
+            "bearer": {
+              "data": { "type": "environment", "id": "$environments[0]" }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
 
   Scenario: User generates a new token via basic authentication
     Given the current account is "test1"
@@ -1331,7 +1637,7 @@ Feature: Generate authentication token
       { "kind": "user-token" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User generates a new token via token authentication
@@ -1353,7 +1659,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
     And time is unfrozen
 
@@ -1398,7 +1704,7 @@ Feature: Generate authentication token
       { "kind": "developer-token" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Developer generates a token for an admin
@@ -1435,7 +1741,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User generates a token for another user
@@ -1464,7 +1770,7 @@ Feature: Generate authentication token
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User generates a token for an admin
@@ -1493,14 +1799,15 @@ Feature: Generate authentication token
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: User generates a new token with inherited permissions (standard tier)
+  @ce
+  Scenario: User generates a new token with inherited permissions (standard tier, CE)
     Given the current account is "test1"
     And the current account has 1 "user" with the following:
       """
-      { "permissions": ["token.generate"] }
+      { "permissions": ["token.generate", "license.read", "license.validate"] }
       """
     And I am a user of account "test1"
     And I send the following headers:
@@ -1511,11 +1818,52 @@ Feature: Generate authentication token
     Then the response status should be "201"
     And the response body should be a "token" without a "permissions" attribute
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
-  Scenario: User generates a new token with inherited permissions (ent tier)
+  Scenario: User generates a new token with inherited permissions (standard tier, EE)
+    Given the current account is "test1"
+    And the current account has 1 "user" with the following:
+      """
+      { "permissions": ["token.generate", "license.read", "license.validate"] }
+      """
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:password\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "201"
+    And the response body should be a "token" with the following attributes:
+      """
+      { "permissions": ["license.read", "license.validate", "token.generate"] }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  @ce
+  Scenario: User generates a new token with inherited permissions (ent tier, CE)
+    Given the current account is "ent1"
+    And the current account has 1 "user" with the following:
+      """
+      { "permissions": ["token.generate", "license.read", "license.validate"] }
+      """
+    And I am a user of account "ent1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:password\"" }
+      """
+    When I send a POST request to "/accounts/ent1/tokens"
+    Then the response status should be "201"
+    And the response body should be a "token" without a "permissions" attribute
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: User generates a new token with inherited permissions (ent tier, EE)
     Given the current account is "ent1"
     And the current account has 1 "user" with the following:
       """
@@ -1533,10 +1881,11 @@ Feature: Generate authentication token
       { "permissions": ["license.read", "license.validate", "token.generate"] }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
-  Scenario: User attempts to generate a new token without permission (standard tier)
+  @ee
+  Scenario: User attempts to generate a new token without permission (standard tier, CE)
     Given the current account is "test1"
     And the current account has 1 "user" with the following:
       """
@@ -1550,11 +1899,29 @@ Feature: Generate authentication token
     When I send a POST request to "/accounts/test1/tokens"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
-  Scenario: User attempts to generate a new token without permission (ent tier)
+  Scenario: User attempts to generate a new token without permission (standard tier, EE)
+    Given the current account is "test1"
+    And the current account has 1 "user" with the following:
+      """
+      { "permissions": [] }
+      """
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:password\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  @ce
+  Scenario: User attempts to generate a new token without permission (ent tier, CE)
     Given the current account is "ent1"
     And the current account has 1 "user" with the following:
       """
@@ -1568,7 +1935,25 @@ Feature: Generate authentication token
     When I send a POST request to "/accounts/ent1/tokens"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: User attempts to generate a new token without permission (ent tier, EE)
+    Given the current account is "ent1"
+    And the current account has 1 "user" with the following:
+      """
+      { "permissions": [] }
+      """
+    And I am a user of account "ent1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:password\"" }
+      """
+    When I send a POST request to "/accounts/ent1/tokens"
+    Then the response status should be "403"
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -1604,7 +1989,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ce
@@ -1640,7 +2025,39 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: User generates a new token with allowed permissions (standard tier, EE)
+    Given the current account is "test1"
+    And the current account has 4 "webhook-endpoints"
+    And the current account has 1 "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:password\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "attributes": {
+            "permissions": ["license.validate"]
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "token" with the following attributes:
+      """
+      {
+        "permissions": ["license.validate"]
+      }
+      """
+    And sidekiq should have 4 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1672,7 +2089,45 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 4 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  @ee
+  Scenario: User generates a new token with disallowed permissions (standard tier, EE)
+    Given the current account is "test1"
+    And the current account has 4 "webhook-endpoints"
+    And the current account has 1 "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:password\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens" with the following:
+      """
+      {
+        "data": {
+          "type": "token",
+          "attributes": {
+            "permissions": ["admin.create"]
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the response body should be an array of 1 error
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "unsupported permissions",
+        "code": "PERMISSIONS_NOT_ALLOWED",
+        "source": {
+          "pointer": "/data/attributes/permissions"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1710,7 +2165,7 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User generates a new token with a custom expiry via basic authentication
@@ -1740,7 +2195,7 @@ Feature: Generate authentication token
       { "kind": "user-token" }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User generates a new token without an expiry via basic authentication
@@ -1772,10 +2227,89 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
-  Scenario: User attempts to generate a new token but fails to authenticate
+  Scenario: User attempts to generate a new token with an invalid email
+    Given the current account is "test1"
+    And the current account has 1 "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"foo@bar.example:secret\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the response body should be an array of 1 error
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "email must be valid",
+        "code": "EMAIL_INVALID",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+
+  Scenario: User attempts to generate a new token with an invalid email (v1.8)
+    Given the current account is "test1"
+    And the current account has 1 "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"foo@bar.example:secret\"" }
+      """
+    And I use API version "1.8"
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the response body should be an array of 1 error
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "email must be valid",
+        "code": "EMAIL_INVALID",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    Then the response should contain the following headers:
+      """
+      { "Keygen-Version": "1.8" }
+      """
+
+  Scenario: User attempts to generate a new token with an invalid email (v1.7)
+    Given the current account is "test1"
+    And the current account has 1 "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"foo@bar.example:secret\"" }
+      """
+    And I use API version "1.7"
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the response body should be an array of 1 error
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "email and password must be valid",
+        "code": "CREDENTIALS_INVALID",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    Then the response should contain the following headers:
+      """
+      { "Keygen-Version": "1.7" }
+      """
+
+  Scenario: User attempts to generate a new token with an invalid password
     Given the current account is "test1"
     And the current account has 1 "user"
     And I am a user of account "test1"
@@ -1790,12 +2324,68 @@ Feature: Generate authentication token
       """
       {
         "title": "Unauthorized",
+        "detail": "password must be valid",
+        "code": "PASSWORD_INVALID",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+
+  Scenario: User attempts to generate a new token with an invalid password (v1.8)
+    Given the current account is "test1"
+    And the current account has 1 "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:someBadPassword\"" }
+      """
+    And I use API version "1.8"
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the response body should be an array of 1 error
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "password must be valid",
+        "code": "PASSWORD_INVALID",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    Then the response should contain the following headers:
+      """
+      { "Keygen-Version": "1.8" }
+      """
+
+  Scenario: User attempts to generate a new token with an invalid password (v1.7)
+    Given the current account is "test1"
+    And the current account has 1 "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:someBadPassword\"" }
+      """
+    And I use API version "1.7"
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the response body should be an array of 1 error
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
         "detail": "email and password must be valid",
         "code": "CREDENTIALS_INVALID",
         "source": {
           "header": "Authorization"
         }
       }
+      """
+    Then the response should contain the following headers:
+      """
+      { "Keygen-Version": "1.7" }
       """
 
   Scenario: User attempts to generate a new token without authentication
@@ -1837,21 +2427,70 @@ Feature: Generate authentication token
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
-  Scenario: User attempts to generate a new token without a password set
+  Scenario: User attempts to generate a new token without a password
     Given the current account is "test1"
     And the current account has 1 "user"
-    And the last "user" has the following attributes:
-      """
-      { "passwordDigest": null }
-      """
     And I am a user of account "test1"
     And I send the following headers:
       """
-      { "Authorization": "Basic \"$users[1].email:secret\"" }
+      { "Authorization": "Basic \"$users[1].email:\"" }
       """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "password is required",
+        "code": "PASSWORD_REQUIRED",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: User attempts to generate a new token without a password (v1.8)
+    Given the current account is "test1"
+    And the current account has 1 "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:\"" }
+      """
+    And I use API version "1.8"
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "password is required",
+        "code": "PASSWORD_REQUIRED",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    Then the response should contain the following headers:
+      """
+      { "Keygen-Version": "1.8" }
+      """
+
+  Scenario: User attempts to generate a new token without a password (v1.7)
+    Given the current account is "test1"
+    And the current account has 1 "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:\"" }
+      """
+    And I use API version "1.7"
     When I send a POST request to "/accounts/test1/tokens"
     Then the response status should be "401"
     And the first error should have the following properties:
@@ -1865,18 +2504,304 @@ Feature: Generate authentication token
         }
       }
       """
-    And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
-    And sidekiq should have 1 "request-log" job
-
-  Scenario: Anonymous attempts to send a null byte within the auth header
-    Given the current account is "test1"
-    And I send the following raw headers:
+    Then the response should contain the following headers:
       """
-      Authorization: Basic dABlAHMAdABAAHQAZQBzAHQALgBjAG8AbQA6AFAAYQBzAHMAdwBvMA=
+      { "Keygen-Version": "1.7" }
+      """
+
+  Scenario: User attempts to generate a new token without a password (configured SSO, matched email, existing admin)
+    Given the current account is "test1"
+    And the current account has SSO configured for "keygen.example"
+    And the current account has 1 "admin" with the following:
+      """
+      { "email": "zeke@keygen.example" }
+      """
+    And I am an admin of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"zeke@keygen.example:\"" }
       """
     When I send a POST request to "/accounts/test1/tokens"
-    Then the response status should be "400"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "single sign on is required",
+        "code": "SSO_REQUIRED",
+        "source": {
+          "header": "Authorization"
+        },
+        "links": {
+          "redirect": "https://api.workos.test/sso/authorize?domain_hint=keygen.example&login_hint=zeke@keygen.example&state=eyJlbWFpbCI6Inpla2VAa2V5Z2VuLmV4YW1wbGUiLCJlbnZpcm9ubWVudF9pZCI6bnVsbH0"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: User attempts to generate a new token without a password (configured SSO, matched email, existing user)
+    Given the current account is "test1"
+    And the current account has SSO configured for "keygen.example"
+    And the current account has 1 "user" with the following:
+      """
+      { "email": "zeke@keygen.example" }
+      """
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"zeke@keygen.example:\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "single sign on is required",
+        "code": "SSO_REQUIRED",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: User attempts to generate a new token without a password (configured SSO, matched email, new user)
+    Given the current account is "test1"
+    And the current account has SSO configured for "keygen.example"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"zeke@keygen.example:\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "single sign on is required",
+        "code": "SSO_REQUIRED",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: User attempts to generate a new token without a password (configured SSO, mismatched email, existing admin)
+    Given the current account is "test1"
+    And the current account has SSO configured for "keygen.example"
+    And the current account has 1 "admin" with the following:
+      """
+      { "email": "zeke@acme.example" }
+      """
+    And I am an admin of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"zeke@acme.example:\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "single sign on is required",
+        "code": "SSO_REQUIRED",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: User attempts to generate a new token without a password (configured SSO, mismatched email, existing user)
+    Given the current account is "test1"
+    And the current account has SSO configured for "keygen.example"
+    And the current account has 1 "user" with the following:
+      """
+      { "email": "zeke@acme.example" }
+      """
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"zeke@acme.example:\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "password is required",
+        "code": "PASSWORD_REQUIRED",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: User attempts to generate a new token without a password (configured SSO, mismatched email, new user)
+    Given the current account is "test1"
+    And the current account has SSO configured for "keygen.example"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"zeke@acme.example:\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "email must be valid",
+        "code": "EMAIL_INVALID",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: User attempts to generate a new token for a passwordless user
+    Given the current account is "test1"
+    And the current account has 1 passwordless "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:secret\"" }
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "password is unsupported",
+        "code": "PASSWORD_NOT_SUPPORTED",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: User attempts to generate a new token for a passwordless user (v1.8)
+    Given the current account is "test1"
+    And the current account has 1 passwordless "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:secret\"" }
+      """
+    And I use API version "1.8"
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "password is unsupported",
+        "code": "PASSWORD_NOT_SUPPORTED",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    Then the response should contain the following headers:
+      """
+      { "Keygen-Version": "1.8" }
+      """
+
+  Scenario: User attempts to generate a new token for a passwordless user (v1.7)
+    Given the current account is "test1"
+    And the current account has 1 passwordless "user"
+    And I am a user of account "test1"
+    And I send the following headers:
+      """
+      { "Authorization": "Basic \"$users[1].email:secret\"" }
+      """
+    And I use API version "1.7"
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "email and password must be valid",
+        "code": "CREDENTIALS_INVALID",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+    Then the response should contain the following headers:
+      """
+      { "Keygen-Version": "1.7" }
+      """
+
+   Scenario: Anonymous attempts to send a null byte within the email
+    Given the current account is "test1"
+    And the current account has 1 "user" with the following:
+      """
+      { "email": "foo@bar.example" }
+      """
+    And I send the following raw headers:
+      """
+      Authorization: Basic Zm9vQGJhAHIuZXhhbXBsZTpiYXo=
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "email is required",
+        "code": "EMAIL_REQUIRED",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
+
+  Scenario: Anonymous attempts to send a null byte within the password
+    Given the current account is "test1"
+    And the current account has 1 "user" with the following:
+      """
+      { "email": "foo@bar.example" }
+      """
+    And I send the following raw headers:
+      """
+      Authorization: Basic Zm9vQGJhci5leGFtcGxlOmJhAHo=
+      """
+    When I send a POST request to "/accounts/test1/tokens"
+    Then the response status should be "401"
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unauthorized",
+        "detail": "password must be valid",
+        "code": "PASSWORD_INVALID",
+        "source": {
+          "header": "Authorization"
+        }
+      }
+      """
 
   Scenario: Anonymous attempts to send a badly encoded email address
     Given the current account is "test1"

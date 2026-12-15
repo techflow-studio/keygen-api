@@ -11,11 +11,20 @@ module Api::V1
     has_scope(:group) { |c, s, v| s.for_group(v) }
     has_scope(:status) { |c, s, v| s.with_status(v) }
     has_scope(:expires, type: :hash, only: :index) { |c, s, v|
-      s.expires(**v.symbolize_keys.slice(:within, :in, :before, :after))
+      s.expires(**v.symbolize_keys.slice(:within, :in, :before, :after, :on))
+    }
+    has_scope(:activity, type: :hash, only: :index) { |c, s, v|
+      s.activity(**v.symbolize_keys.slice(:inside, :outside, :before, :after))
     }
     has_scope :suspended
     has_scope :expiring
-    has_scope :expired
+    has_scope(:expired, type: :any, only: :index) { |c, s, v|
+      if v in Hash
+        s.expired(**v.symbolize_keys.slice(:within, :in, :before, :after, :on))
+      else
+        s.expired(v)
+      end
+    }
     has_scope :unassigned
     has_scope :assigned
     has_scope :activated
@@ -29,7 +38,7 @@ module Api::V1
     before_action :set_license, only: %i[show update destroy]
 
     def index
-      licenses = apply_pagination(authorized_scope(apply_scopes(current_account.licenses)).preload(:role, :product, :policy, owner: %i[role]))
+      licenses = apply_pagination(authorized_scope(apply_scopes(current_account.licenses)).preload(:product, :policy, role: :permissions, owner: { role: :permissions }))
       authorize! licenses
 
       render jsonapi: licenses
@@ -56,17 +65,19 @@ module Api::V1
             param :suspended, type: :boolean, optional: true
             param :max_machines, type: :integer, allow_nil: true, optional: true
             param :max_cores, type: :integer, allow_nil: true, optional: true
+            param :max_memory, type: :integer, allow_nil: true, optional: true
+            param :max_disk, type: :integer, allow_nil: true, optional: true
             param :max_uses, type: :integer, allow_nil: true, optional: true
             param :max_processes, type: :integer, allow_nil: true, optional: true
             param :max_users, type: :integer, allow_nil: true, optional: true
           end
-          param :metadata, type: :metadata, allow_blank: true, optional: true
+          param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true
 
           Keygen.ee do |license|
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? && current_bearer&.has_role?(:admin, :product, :environment) } do
+            param :permissions, type: :array, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :product, :environment) } do
               items type: :string
             end
           end
@@ -136,17 +147,19 @@ module Api::V1
             param :suspended, type: :boolean, optional: true
             param :max_machines, type: :integer, allow_nil: true, optional: true
             param :max_cores, type: :integer, allow_nil: true, optional: true
+            param :max_memory, type: :integer, allow_nil: true, optional: true
+            param :max_disk, type: :integer, allow_nil: true, optional: true
             param :max_uses, type: :integer, allow_nil: true, optional: true
             param :max_processes, type: :integer, allow_nil: true, optional: true
             param :max_users, type: :integer, allow_nil: true, optional: true
-            param :metadata, type: :metadata, allow_blank: true, optional: true
+            param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true
           end
 
           Keygen.ee do |license|
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? && current_bearer&.has_role?(:admin, :product, :environment) } do
+            param :permissions, type: :array, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :product, :environment) } do
               items type: :string
             end
           end

@@ -56,7 +56,7 @@ Feature: Create environments
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates an isolated environment for their account (with admin)
@@ -101,7 +101,7 @@ Feature: Create environments
       """
     And the current account should have 2 "admins"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates an isolated environment for their account (no admin)
@@ -122,21 +122,18 @@ Feature: Create environments
         }
       }
       """
-    Then the response status should be "422"
-    And the response body should be an array of 1 errors
-    And the first error should have the following properties:
+    Then the response status should be "201"
+    And the response body should be an "environment" with the following attributes:
       """
       {
-        "title": "Unprocessable resource",
-        "detail": "environment must have at least 1 admin user",
-        "code": "ADMINS_REQUIRED",
-        "source": {
-          "pointer": "/data/relationships/admins"
-        }
+        "isolationStrategy": "ISOLATED",
+        "name": "Isolated Environment",
+        "code": "ISOLATED"
       }
       """
-    And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And the current account should have 1 "admin"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a shared environment for their account (with admins)
@@ -187,7 +184,7 @@ Feature: Create environments
       """
     And the current account should have 3 "admins"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a shared environment for their account (no admin)
@@ -218,7 +215,7 @@ Feature: Create environments
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create an incomplete environment for their account
@@ -239,7 +236,7 @@ Feature: Create environments
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to create an environment for another account
@@ -261,7 +258,7 @@ Feature: Create environments
       """
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Developer creates an environment for their account
@@ -285,7 +282,7 @@ Feature: Create environments
       """
     Then the response status should be "201"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Sales attempts to create an environment for their account
@@ -309,7 +306,7 @@ Feature: Create environments
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Support attempts to create an environment for their account
@@ -333,7 +330,7 @@ Feature: Create environments
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Environment attempts to create an environment for their account
@@ -360,7 +357,7 @@ Feature: Create environments
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product attempts to create an environment for their account
@@ -384,7 +381,7 @@ Feature: Create environments
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to create an environment for their account
@@ -408,7 +405,7 @@ Feature: Create environments
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: License attempts to create an environment for their account
@@ -432,7 +429,7 @@ Feature: Create environments
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Anonymous attempts to create an environment for their account
@@ -453,5 +450,31 @@ Feature: Create environments
       """
     Then the response status should be "401"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  # product-specific webhook smoke tests
+  Scenario: Admin creates an environment and generates authorized webhooks
+    Given the current account is "test1"
+    And the current account has 2 "products"
+    And the current account has 2 "webhook-endpoints" for each "product"
+    And the current account has 1 "webhook-endpoint"
+    And I am an admin of account "test1"
+    And I authenticate with a token
+    When I send a POST request to "/accounts/test1/environments" with the following:
+      """
+      {
+        "data": {
+          "type": "environment",
+          "attributes": {
+            "isolationStrategy": "SHARED",
+            "name": "Staging",
+            "code": "staging"
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job

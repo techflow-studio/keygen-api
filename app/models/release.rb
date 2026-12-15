@@ -4,6 +4,7 @@ class Release < ApplicationRecord
   # FIXME(ezekg) Drop these columns after they're moved to artifacts
   self.ignored_columns = %w[release_platform_id release_filetype_id filename filesize signature checksum]
 
+  include Keygen::PortableClass
   include Environmental
   include Accountable
   include Limitable
@@ -72,6 +73,14 @@ class Release < ApplicationRecord
     class_name: 'ReleaseArtifact',
     inverse_of: :release,
     dependent: :delete_all
+  has_many :manifests,
+    class_name: 'ReleaseManifest',
+    inverse_of: :release,
+    dependent: :delete_all
+  has_many :descriptors,
+    class_name: 'ReleaseDescriptor',
+    inverse_of: :release,
+    dependent: :delete_all
   has_many :filetypes,
     through: :artifacts
   has_many :platforms,
@@ -92,7 +101,7 @@ class Release < ApplicationRecord
   has_environment default: -> { product&.environment_id }
   has_account default: -> { product&.account_id }, inverse_of: :releases
 
-  accepts_nested_attributes_for :constraints, limit: 20, reject_if: :reject_associated_records_for_constraints
+  accepts_nested_attributes_for :constraints, limit: 20
   tracks_nested_attributes_for :constraints
 
   accepts_nested_attributes_for :channel
@@ -146,11 +155,34 @@ class Release < ApplicationRecord
 
   validates :tag,
     exclusion: { in: EXCLUDED_ALIASES, message: "is reserved" },
+    length: { maximum: 255 },
     uniqueness: {
-      scope: %i[tag account_id],
+      scope: %i[tag release_package_id product_id account_id],
       message: 'tag already exists',
       if: :tag?,
     }
+
+  validates :name,
+    length: { maximum: 255 }
+
+  validates :description,
+    length: { maximum: 16.kilobytes }
+
+  validates :metadata,
+    json: {
+      maximum_bytesize: 16.kilobytes,
+      maximum_depth: 4,
+      maximum_keys: 64,
+    }
+
+  validate on: %i[create update] do
+    next unless
+      backdated_to_changed?
+
+    unless backdated_to.nil? || backdated_to.past?
+      errors.add :backdated_to, :invalid, message: 'must be in the past'
+    end
+  end
 
   # Assert that package matches the release's product.
   validate on: %i[create update] do
@@ -249,16 +281,31 @@ class Release < ApplicationRecord
     )
   }
 
-  scope :order_by_version, -> {
-    reorder(<<~SQL.squish)
-      releases.semver_major      DESC,
-      releases.semver_minor      DESC NULLS LAST,
-      releases.semver_patch      DESC NULLS LAST,
-      releases.semver_pre_word   DESC NULLS FIRST,
-      releases.semver_pre_num    DESC NULLS LAST,
-      releases.semver_build_word DESC NULLS LAST,
-      releases.semver_build_num  DESC NULLS LAST
-    SQL
+  scope :order_by_version, -> (order = :desc) {
+    sql = case order
+          in :desc
+            <<~SQL
+              releases.semver_major      DESC,
+              releases.semver_minor      DESC NULLS LAST,
+              releases.semver_patch      DESC NULLS LAST,
+              releases.semver_pre_word   DESC NULLS FIRST,
+              releases.semver_pre_num    DESC NULLS LAST,
+              releases.semver_build_word DESC NULLS LAST,
+              releases.semver_build_num  DESC NULLS LAST
+            SQL
+          in :asc
+            <<~SQL
+              releases.semver_major      ASC,
+              releases.semver_minor      ASC NULLS FIRST,
+              releases.semver_patch      ASC NULLS FIRST,
+              releases.semver_pre_word   ASC NULLS LAST,
+              releases.semver_pre_num    ASC NULLS FIRST,
+              releases.semver_build_word ASC NULLS FIRST,
+              releases.semver_build_num  ASC NULLS FIRST
+            SQL
+          end
+
+    reorder(sql.squish)
   }
 
   scope :accessible_by, -> accessor {
@@ -301,7 +348,7 @@ class Release < ApplicationRecord
       scope = scope.within_expiry_for(license)
 
       scope.joins(product: %i[licenses])
-           .reorder(created_at: DEFAULT_SORT_ORDER)
+           .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
            .where(
              product: { distribution_strategy: ['LICENSED', 'OPEN', nil] },
              licenses: { id: license },
@@ -316,7 +363,7 @@ class Release < ApplicationRecord
                .published,
          )
          .reorder(
-           created_at: DEFAULT_SORT_ORDER,
+           "#{table_name}.created_at": DEFAULT_SORT_ORDER,
          )
   }
 
@@ -338,7 +385,7 @@ class Release < ApplicationRecord
     scope = scope.within_expiry_for(license)
 
     scope.joins(product: %i[licenses])
-         .reorder(created_at: DEFAULT_SORT_ORDER)
+         .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
          .where(
            product: { distribution_strategy: ['LICENSED', 'OPEN', nil] },
            licenses: { id: license },
@@ -348,7 +395,7 @@ class Release < ApplicationRecord
                .published,
          )
          .reorder(
-           created_at: DEFAULT_SORT_ORDER,
+           "#{table_name}.created_at": DEFAULT_SORT_ORDER,
          )
   }
 
@@ -364,6 +411,10 @@ class Release < ApplicationRecord
         engine: { key: engine.to_s },
       )
     end
+  }
+
+  scope :for_packages, -> packages {
+    joins(:package).where(package: { id: packages })
   }
 
   scope :for_package, -> package {
@@ -468,7 +519,7 @@ class Release < ApplicationRecord
   scope :with_artifacts, -> { where.associated(:artifacts) }
   scope :without_artifacts, -> { where.missing(:artifacts) }
 
-  scope :with_statuses, -> *statuses { where(status: statuses.flatten.map { _1.to_s.upcase }) }
+  scope :with_statuses, -> *statuses { where(status: statuses.flatten.map { it.to_s.upcase }) }
   scope :with_status,   -> status { where(status: status.to_s.upcase) }
   scope :with_version, -> version { where(version:) }
 
@@ -507,23 +558,29 @@ class Release < ApplicationRecord
     return without_constraints if
       codes.empty?
 
-    scp = joins(constraints: :entitlement)
-    scp = if strict
-            scp.reorder(created_at: DEFAULT_SORT_ORDER)
-               .group(:id)
-               .having(<<~SQL.squish, codes:)
-                 count(release_entitlement_constraints) = count(entitlements) filter (
-                   where code in (:codes)
-                 )
-               SQL
-          else
-            scp.where(entitlements: { code: codes })
-          end
+    base = joins(constraints: :entitlement)
+    scp  = if strict
+             # use a subquery to avoid GROUP BY issues when chained onto a UNION relation
+             where(
+               "#{table_name}.id": base.unordered
+                                       .select("#{table_name}.id")
+                                       .group("#{table_name}.id")
+                                       .having(<<~SQL.squish, codes:)
+                                         count(release_entitlement_constraints) = count(entitlements) filter (
+                                           where entitlements.code in (:codes)
+                                         )
+                                       SQL
+             ).reorder(
+               "#{table_name}.created_at": DEFAULT_SORT_ORDER,
+             )
+           else
+             base.where(entitlements: { code: codes })
+           end
 
     # Union with releases without constraints as well.
     scp.union(without_constraints)
        .reorder(
-         created_at: DEFAULT_SORT_ORDER,
+         "#{table_name}.created_at": DEFAULT_SORT_ORDER,
        )
   }
 
@@ -533,10 +590,12 @@ class Release < ApplicationRecord
 
     case
     when license.revoke_access?
-      license.expired? ? none : where(created_at: ..license.expiry)
+      license.expired? ? none : all
     when license.restrict_access?,
          license.maintain_access?
-      where(created_at: ..license.expiry)
+      where(created_at: ..license.expiry).or(
+        where(backdated_to: ..license.expiry),
+      )
     when license.allow_access?
       all
     else
@@ -730,24 +789,24 @@ class Release < ApplicationRecord
         if pre.present?
           pre_tags = pre.scan(SEMVER_TAG_RE)
 
-          if pre_word = pre_tags.map { _1[1] }.compact.join('.').presence
+          if pre_word = pre_tags.map { it[1] }.compact.join('.').presence
             scope = scope.where(semver_pre_word: pre_word)
           end
 
-          if pre_num = pre_tags.map { _1[0] }.compact.first.presence
+          if pre_num = pre_tags.map { it[0] }.compact.first.presence
             scope = scope.where(semver_pre_num: pre_num)
           end
         end
 
-        # Filter pre tags if one was specified, e.g. +pkg1, +pkg2, etc.
+        # Filter build tags if one was specified, e.g. +pkg1, +pkg2, etc.
         if build.present?
           build_tags = build.scan(SEMVER_TAG_RE)
 
-          if build_word = build_tags.map { _1[1] }.compact.join('.').presence
+          if build_word = build_tags.map { it[1] }.compact.join('.').presence
             scope = scope.where(semver_build_word: build_word)
           end
 
-          if build_num = build_tags.map { _1[0] }.compact.first.presence
+          if build_num = build_tags.map { it[0] }.compact.first.presence
             scope = scope.where(semver_build_num: build_num)
           end
         end
@@ -782,7 +841,7 @@ class Release < ApplicationRecord
   end
 
   def yank!
-    update!(status: 'YANKED')
+    update!(status: 'YANKED', yanked_at: Time.current)
   end
 
   def draft?
@@ -864,16 +923,6 @@ class Release < ApplicationRecord
     self.channel = rows.first
   end
 
-  def reject_associated_records_for_constraints(attrs)
-    return if
-      new_record?
-
-    constraints.exists?(
-      # Make sure we only select real columns, not e.g. _destroy.
-      attrs.slice(attributes.keys),
-    )
-  end
-
   def enforce_release_limit_on_account!
     return unless account.trialing_or_free?
 
@@ -886,7 +935,7 @@ class Release < ApplicationRecord
               release_limit.nil?
 
     if release_count >= release_limit
-      errors.add :account, :release_limit_exceeded, message: "Your tier's release limit of #{release_limit.to_fs(:delimited)} has been reached for your account. Please upgrade to a paid tier and add a payment method at https://app.keygen.sh/billing."
+      errors.add :account, :release_limit_exceeded, message: "Your tier's release limit of #{release_limit.to_fs(:delimited)} has been reached for your account. Please upgrade to a paid tier and add a payment method at https://beta.portal.keygen.sh/goto/billing."
 
       throw :abort
     end
@@ -904,13 +953,13 @@ class Release < ApplicationRecord
       pre_tags = v.pre_release.scan(SEMVER_TAG_RE)
 
       # Collect non-nil pre words and rejoin with delimiter
-      self.semver_pre_word = pre_tags.map { _1[1] }
+      self.semver_pre_word = pre_tags.map { it[1] }
                                      .compact
                                      .join('.')
                                      .presence
 
       # Collect first numeric pre tag
-      self.semver_pre_num  = pre_tags.map { _1[0] }
+      self.semver_pre_num  = pre_tags.map { it[0] }
                                      .compact
                                      .first
                                      .presence
@@ -920,13 +969,13 @@ class Release < ApplicationRecord
       build_tags = v.build.scan(SEMVER_TAG_RE)
 
       # Collect non-nil build words and rejoin with delimiter
-      self.semver_build_word = build_tags.map { _1[1] }
+      self.semver_build_word = build_tags.map { it[1] }
                                          .compact
                                          .join('.')
                                          .presence
 
       # Collect first numeric build tag
-      self.semver_build_num  = build_tags.map { _1[0] }
+      self.semver_build_num  = build_tags.map { it[0] }
                                          .compact
                                          .first
                                          .presence

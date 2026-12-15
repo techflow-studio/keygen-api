@@ -10,7 +10,7 @@ module Api::V1::Products::Relationships
     authorize :product
 
     def index
-      tokens = apply_pagination(authorized_scope(apply_scopes(product.tokens)).preload(:account, bearer: %i[role]))
+      tokens = apply_pagination(authorized_scope(apply_scopes(product.tokens)).preload(:account, :permissions, bearer: { role: :permissions }))
       authorize! tokens,
         with: Products::TokenPolicy
 
@@ -30,7 +30,7 @@ module Api::V1::Products::Relationships
 
       param :data, type: :hash, optional: true do
         param :type, type: :string, inclusion: { in: %w[token tokens] }
-        param :attributes, type: :hash do
+        param :attributes, type: :hash, optional: true do
           param :expiry, type: :time, allow_nil: true, optional: true, coerce: true
           param :name, type: :string, allow_nil: true, optional: true
 
@@ -38,7 +38,7 @@ module Api::V1::Products::Relationships
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? && current_bearer&.has_role?(:admin, :product, :environment) } do
+            param :permissions, type: :array, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :product, :environment) } do
               items type: :string
             end
           end
@@ -59,14 +59,7 @@ module Api::V1::Products::Relationships
       end
     }
     def create
-      kwargs = token_params.slice(
-        :environment_id,
-        :permissions,
-        :expiry,
-        :name,
-      )
-
-      token = current_account.tokens.new(bearer: product, **kwargs)
+      token = current_account.tokens.new(bearer: product, **token_params)
       authorize! token,
         with: Products::TokenPolicy
 
@@ -90,9 +83,11 @@ module Api::V1::Products::Relationships
     def set_product
       scoped_products = authorized_scope(current_account.products)
 
-      @product = scoped_products.find(params[:product_id])
-
-      Current.resource = product
+      @product = Current.resource = FindByAliasService.call(
+        scoped_products,
+        id: params[:product_id],
+        aliases: :code,
+      )
     end
   end
 end

@@ -13,7 +13,6 @@ FactoryBot.define do
     product     { build(:product, account:, environment:) }
     channel     { build(:channel, key: 'stable', account:) }
     package     { nil }
-    artifacts   { [] }
 
     after :build do |release, evaluator|
       # Add build tag so that there's no chance for collisions
@@ -48,6 +47,10 @@ FactoryBot.define do
       status    { 'YANKED' }
     end
 
+    trait :backdated do
+      backdated_to { 2.months.ago }
+    end
+
     trait :packaged do
       package { build(:package, account:, product:, environment:) }
     end
@@ -58,6 +61,22 @@ FactoryBot.define do
 
     trait :tauri do
       package { build(:package, :tauri, account:, product:, environment:) }
+    end
+
+    trait :raw do
+      package { build(:package, :raw, account:, product:, environment:) }
+    end
+
+    trait :rubygems do
+      package { build(:package, :rubygems, account:, product:, environment:) }
+    end
+
+    trait :npm do
+      package { build(:package, :npm, account:, product:, environment:) }
+    end
+
+    trait :oci do
+      package { build(:package, :oci, account:, product:, environment:) }
     end
 
     trait :stable do
@@ -96,10 +115,48 @@ FactoryBot.define do
       created_at { 1.year.ago }
     end
 
+    trait :with_manifest do
+      after :create do |release|
+        next if release.engine.nil?
+
+        case
+        when release.engine.gem?
+          create(:artifact, :gem, account: release.account, release:)
+        end
+      end
+    end
+
+    trait :with_manifests do
+      after :create do |release|
+        next if release.engine.nil?
+
+        case
+        when release.engine.gem?
+          create_list(:artifact, 3, :rubygems, account: release.account, release:)
+        end
+      end
+    end
+
     trait :with_constraints do
       after :create do |release|
-        create_list(:release_entitlement_constraint, 10, account: release.account, release:)
+        # NB(ezekg) this matches licenses's with_entitlements trait to ease testing
+        %w[ALPHA BRAVO ZULU].each do |code|
+          create(:release_entitlement_constraint,
+            account: release.account,
+            environment: release.environment,
+            release:,
+            entitlement: build(:entitlement,
+              account: release.account,
+              environment: release.environment,
+              code:,
+            ),
+          )
+        end
       end
+    end
+
+    trait :constrained do
+      with_constraints
     end
 
     trait :in_isolated_environment do

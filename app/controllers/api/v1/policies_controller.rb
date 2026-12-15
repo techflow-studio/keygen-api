@@ -41,6 +41,8 @@ module Api::V1
           param :max_processes, type: :integer, allow_nil: true, optional: true
           param :max_users, type: :integer, allow_nil: true, optional: true
           param :max_cores, type: :integer, allow_nil: true, optional: true
+          param :max_memory, type: :integer, allow_nil: true, optional: true
+          param :max_disk, type: :integer, allow_nil: true, optional: true
           param :max_uses, type: :integer, allow_nil: true, optional: true
           param :fingerprint_uniqueness_strategy, type: :string, optional: true, if: -> { current_api_version.in? %w[1.0 1.1 1.2 1.3] }, as: :machine_uniqueness_strategy
           param :fingerprint_matching_strategy, type: :string, optional: true, if: -> { current_api_version.in? %w[1.0 1.1 1.2 1.3] }, as: :machine_matching_strategy
@@ -51,6 +53,7 @@ module Api::V1
           param :expiration_strategy, type: :string, optional: true
           param :expiration_basis, type: :string, optional: true
           param :renewal_basis, type: :string, optional: true
+          param :renewal_strategy, type: :string, optional: true
           param :transfer_strategy, type: :string, optional: true
           param :authentication_strategy, type: :string, optional: true
           param :leasing_strategy, type: :string, optional: true, if: -> { current_api_version.in? %w[1.0 1.1 1.2 1.3 1.4 1.5 1.6] }, as: :process_leasing_strategy
@@ -73,7 +76,7 @@ module Api::V1
           param :heartbeat_resurrection_strategy, type: :string, optional: true
           param :heartbeat_basis, type: :string, optional: true
           param :require_heartbeat, type: :boolean, optional: true
-          param :metadata, type: :metadata, allow_blank: true, optional: true
+          param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true
         end
         param :relationships, type: :hash do
           param :product, type: :hash do
@@ -131,6 +134,8 @@ module Api::V1
           param :max_processes, type: :integer, allow_nil: true, optional: true
           param :max_users, type: :integer, allow_nil: true, optional: true
           param :max_cores, type: :integer, allow_nil: true, optional: true
+          param :max_memory, type: :integer, allow_nil: true, optional: true
+          param :max_disk, type: :integer, allow_nil: true, optional: true
           param :max_uses, type: :integer, allow_nil: true, optional: true
           param :fingerprint_uniqueness_strategy, type: :string, optional: true, if: -> { current_api_version.in? %w[1.0 1.1 1.2 1.3] }, as: :machine_uniqueness_strategy
           param :fingerprint_matching_strategy, type: :string, optional: true, if: -> { current_api_version.in? %w[1.0 1.1 1.2 1.3] }, as: :machine_matching_strategy
@@ -141,6 +146,7 @@ module Api::V1
           param :expiration_strategy, type: :string, optional: true
           param :expiration_basis, type: :string, optional: true
           param :renewal_basis, type: :string, optional: true
+          param :renewal_strategy, type: :string, optional: true
           param :transfer_strategy, type: :string, optional: true
           param :authentication_strategy, type: :string, optional: true
           param :leasing_strategy, type: :string, optional: true, if: -> { current_api_version.in? %w[1.0 1.1 1.2 1.3 1.4 1.5 1.6] }, as: :process_leasing_strategy
@@ -163,7 +169,7 @@ module Api::V1
           param :heartbeat_resurrection_strategy, type: :string, optional: true
           param :heartbeat_basis, type: :string, optional: true
           param :require_heartbeat, type: :boolean, optional: true
-          param :metadata, type: :metadata, allow_blank: true, optional: true
+          param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true
         end
       end
     }

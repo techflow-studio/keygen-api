@@ -1,29 +1,21 @@
 # frozen_string_literal: true
 
+# TODO(ezekg) upstream to typed_params?
+class TypedParams::Path
+  def to_bracket_notation
+    head, *tail = keys
+
+    # transform path [:foo, :bar] to "foo[bar]" for handling query parameters
+    "#{head}" + tail.map { transform_key(it) }.reduce(+'') do |s, key|
+      s << "[#{key}]"
+    end
+  end
+end
+
 TypedParams.configure do |config|
   config.path_transform       = :lower_camel
   config.ignore_nil_optionals = true
 end
-
-TypedParams.types.register(:metadata,
-  archetype: :hash,
-  match: -> value {
-    return false unless
-      value.is_a?(Hash)
-
-    # Metadata can have one layer of nested arrays/hashes
-    value.values.all? { |v|
-      case v
-      when Hash
-        v.values.none? { _1.is_a?(Array) || _1.is_a?(Hash) }
-      when Array
-        v.none? { _1.is_a?(Array) || _1.is_a?(Hash) }
-      else
-        true
-      end
-    }
-  },
-)
 
 TypedParams.types.register(:uuid,
   archetype: :string,

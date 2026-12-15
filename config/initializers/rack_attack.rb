@@ -2,11 +2,11 @@
 
 RACK_ATTACK_IP_WHITELIST = ENV.fetch('RACK_ATTACK_IP_WHITELIST') { '' }
                               .split(',')
-                              .map { IPAddr.new(_1.strip) }
+                              .map { IPAddr.new(it.strip) }
 
 RACK_ATTACK_IP_BLACKLIST = ENV.fetch('RACK_ATTACK_IP_BLACKLIST') { '' }
                               .split(',')
-                              .map { IPAddr.new(_1.strip) }
+                              .map { IPAddr.new(it.strip) }
 
 RACK_ATTACK_MAX_RPS = ENV.fetch('RACK_ATTACK_MAX_RPS') { -1 }.to_i
 RACK_ATTACK_MAX_RPM = ENV.fetch('RACK_ATTACK_MAX_RPM') { -1 }.to_i
@@ -29,7 +29,7 @@ unless ENV.key?('NO_RACK_ATTACK')
     req = ActionDispatch::Request.new(rack_req.env)
     ip  = req.remote_ip
 
-    RACK_ATTACK_IP_WHITELIST.any? { _1 === ip }
+    RACK_ATTACK_IP_WHITELIST.any? { it === ip }
   rescue => e
     Keygen.logger.exception(e)
 
@@ -40,7 +40,7 @@ unless ENV.key?('NO_RACK_ATTACK')
     req = ActionDispatch::Request.new(rack_req.env)
     ip  = req.remote_ip
 
-    RACK_ATTACK_IP_BLACKLIST.any? { _1 === ip }
+    RACK_ATTACK_IP_BLACKLIST.any? { it === ip }
   rescue => e
     Keygen.logger.exception(e)
 
@@ -140,10 +140,14 @@ unless ENV.key?('NO_RACK_ATTACK')
     next unless
       auth.present? && auth.starts_with?('Basic ')
 
-    dec   = Base64.decode64(auth.remove('Basic '))
-    email = dec.split(':', 2).first
+    dec      = Base64.decode64(auth.delete_prefix('Basic '))
+    email,
+    password = dec.split(':', 2)
+
+    # NOTE(ezekg) we're only rate limiting real authn attempts i.e. with a password
     next unless
-      email.present? && email.include?('@')
+      email.present? && email.include?('@') &&
+      password.present?
 
     hash = Digest::SHA2.hexdigest(email.to_s.downcase)
 
@@ -241,6 +245,31 @@ unless ENV.key?('NO_RACK_ATTACK')
     hash = Digest::SHA2.hexdigest(user.to_s.downcase)
 
     "#{account}/#{ip}/#{hash}"
+  rescue => e
+    Keygen.logger.exception(e)
+
+    nil
+  end
+
+  # Rate limit webhook endpoint mutations
+  Rack::Attack.throttle("req/ip/mutweb", limit: 10, period: 1.minute) do |rack_req|
+    next unless
+      (rack_req.post? && rack_req.path.ends_with?('/webhook-endpoints')) ||
+      (rack_req.patch? && rack_req.path.include?('/webhook-endpoints/')) ||
+      (rack_req.put? && rack_req.path.include?('/webhook-endpoints/'))
+
+    req = ActionDispatch::Request.new(rack_req.env)
+    ip  = req.remote_ip
+
+    matches = req.path.match(/^\/v\d+\/accounts\/([^\/]+)\//)
+    next if
+      matches.nil?
+
+    account = matches[1]
+    next unless
+      account.present?
+
+    "#{account}/#{ip}"
   rescue => e
     Keygen.logger.exception(e)
 

@@ -1,50 +1,70 @@
 # frozen_string_literal: true
 
 class Account < ApplicationRecord
-  include ActiveModel::Validations
-  include Welcomeable
+  include Keygen::EE::ProtectedMethods[:sso_organization_id=, :sso_organization_domains=, entitlements: %i[sso]]
+  include Keygen::PortableClass
+  include Welcomeable, Slackable
   include Limitable
   include Orderable
   include Dirtyable
   include Pageable
   include Billable
 
-  belongs_to :plan, optional: true
-  has_one :billing
-  has_many :environments
-  has_many :webhook_endpoints
-  has_many :webhook_events
+  belongs_to :plan, optional: true, null_object: NullPlan.name
+  has_one :billing, null_object: NullBilling.name
+  has_many :settings, class_name: 'AccountSetting' do
+    def default_license_permissions = find_by(key: :default_license_permissions)&.value
+    def default_user_permissions    = find_by(key: :default_user_permissions)&.value
+  end
+
+  has_many :environments, dependent: :destroy_async
+  has_many :webhook_endpoints, dependent: :destroy_async
+  has_many :webhook_events, dependent: :destroy_async
   has_many :request_logs
-  has_many :metrics
-  has_many :tokens
-  has_many :users, index_errors: true
-  has_many :second_factors
-  has_many :products
-  has_many :policies
-  has_many :keys
-  has_many :licenses
-  has_many :license_users
-  has_many :machines
-  has_many :machine_components
-  has_many :machine_processes
-  has_many :entitlements
-  has_many :policy_entitlements
-  has_many :license_entitlements
-  has_many :releases
-  has_many :release_engines
-  has_many :release_packages
-  has_many :release_platforms
-  has_many :release_arches
-  has_many :release_filetypes
-  has_many :release_channels
-  has_many :release_entitlement_constraints
-  has_many :release_download_links
-  has_many :release_upgrade_links
-  has_many :release_upload_links
-  has_many :release_artifacts
+  has_many :tokens, dependent: :destroy_async
+  has_many :sessions, dependent: :destroy_async
+  has_many :users, index_errors: true, dependent: :destroy_async
+  has_many :second_factors, dependent: :destroy_async
+  has_many :products, dependent: :destroy_async
+  has_many :policies, dependent: :destroy_async
+  has_many :keys, dependent: :destroy_async
+  has_many :licenses, dependent: :destroy_async
+  has_many :license_users, dependent: :destroy_async
+  has_many :machines, dependent: :destroy_async
+  has_many :machine_components, dependent: :destroy_async
+  has_many :machine_processes, dependent: :destroy_async
+  has_many :entitlements, dependent: :destroy_async
+  has_many :policy_entitlements, dependent: :destroy_async
+  has_many :license_entitlements, dependent: :destroy_async
+  has_many :releases, dependent: :destroy_async
+  has_many :release_engines, dependent: :destroy_async
+  has_many :release_packages, dependent: :destroy_async
+  has_many :release_manifests, dependent: :destroy_async
+  has_many :release_descriptors, dependent: :destroy_async
+  has_many :release_platforms, dependent: :destroy_async
+  has_many :release_arches, dependent: :destroy_async
+  has_many :release_filetypes, dependent: :destroy_async
+  has_many :release_channels, dependent: :destroy_async
+  has_many :release_entitlement_constraints, dependent: :destroy_async
+  has_many :release_download_links, dependent: :destroy_async
+  has_many :release_upgrade_links, dependent: :destroy_async
+  has_many :release_upload_links, dependent: :destroy_async
+  has_many :release_artifacts, dependent: :destroy_async
   has_many :event_logs
-  has_many :groups
-  has_many :group_owners
+  has_many :groups, dependent: :destroy_async
+  has_many :group_owners, dependent: :destroy_async
+
+  # FIXME(ezekg) roles should have an account_id foreign key
+  has_many :environment_roles, through: :environments, source: :role
+  has_many :product_roles, through: :products, source: :role
+  has_many :license_roles, through: :licenses, source: :role
+  has_many :user_roles, through: :users, source: :role
+  has_many :environment_role_permissions, through: :environments, source: :role_permissions
+  has_many :product_role_permissions, through: :products, source: :role_permissions
+  has_many :license_role_permissions, through: :licenses, source: :role_permissions
+  has_many :user_role_permissions, through: :users, source: :role_permissions
+  has_many :token_permissions, through: :tokens
+  has_many :group_permissions, through: :groups
 
   accepts_nested_attributes_for :users, limit: 10
   tracks_nested_attributes_for :users
@@ -56,6 +76,7 @@ class Account < ApplicationRecord
   tracks_nested_attributes_for :plan
 
   encrypts :ed25519_private_key
+  encrypts :ecdsa_private_key
   encrypts :private_key
   encrypts :secret_key
 
@@ -72,10 +93,14 @@ class Account < ApplicationRecord
   before_create :generate_secret_key!
   before_create :generate_rsa_keys!
   before_create :generate_ed25519_keys!
+  before_create :generate_ecdsa_keys!
+
+  after_commit :clear_cache!,
+    on: %i[update destroy]
 
   validates :plan,
     presence: true,
-    if: -> { Keygen.multiplayer? }
+    if: -> { Keygen.cloud? }
 
   validates :users,
     length: { minimum: 1, message: "must have at least one admin user" }
@@ -86,6 +111,9 @@ class Account < ApplicationRecord
     uniqueness: { case_sensitive: false },
     length: { maximum: 255 },
     unless: -> { slug.nil? }
+
+  validates :name,
+    length: { maximum: 255 }
 
   validates :api_version,
     allow_nil: true,
@@ -109,30 +137,55 @@ class Account < ApplicationRecord
       clean_slug =~ UUID_RE
   end
 
-  scope :active, -> (with_activity_from: 90.days.ago) {
-    joins(:billing)
-      .where(billings: { state: %i[subscribed trialing pending] })
-      .where(<<~SQL.squish, with_activity_from)
-        EXISTS (
-          SELECT
-            1
-          FROM
-            "event_logs"
-          WHERE
-            "event_logs"."account_id" = "accounts"."id" AND
-            "event_logs"."created_at" > ?
-          LIMIT
-            1
-        )
-      SQL
-  }
-  scope :paid, -> { joins(:plan, :billing).where(plan: Plan.paid, billings: { state: 'subscribed' }) }
-  scope :free, -> { joins(:plan, :billing).where(plan: Plan.free, billings: { state: 'subscribed' }) }
-  scope :ent,  -> { joins(:plan, :billing).where(plan: Plan.ent, billings: { state: 'subscribed' }) }
-  scope :with_plan, -> (id) { where plan: id }
+  scope :subscribed, -> (with_trialing: true, with_pending: true) {
+    state = %i[subscribed]
+    state << :trialing if with_trialing
+    state << :pending  if with_pending
 
-  after_commit :clear_cache!,
-    on: %i[update destroy]
+    joins(:billing).where(billings: { state: })
+  }
+
+  scope :active, -> (with_activity_from: 90.days.ago) {
+    base = subscribed
+
+    new_accounts  = base.where('accounts.created_at > ?', with_activity_from)
+    with_activity = base.where(<<~SQL.squish, with_activity_from)
+      EXISTS (
+        SELECT
+          1
+        FROM
+          "event_logs"
+        WHERE
+          "event_logs"."account_id" = "accounts"."id" AND
+          "event_logs"."created_at" > ?
+        LIMIT
+          1
+      )
+    SQL
+
+    new_accounts.or(with_activity)
+  }
+
+  scope :subscribed_to, -> plan {
+    joins(:plan, :billing).where(
+      billings: { state: 'subscribed' },
+      plan:,
+    )
+  }
+
+  # NB(ezekg) special case since plan and billing associations use the null
+  #           object pattern when self-hosting
+  scope :paid, -> { Keygen.self_hosted? ? all  : subscribed_to(Plan.paid) }
+  scope :free, -> { Keygen.self_hosted? ? none : subscribed_to(Plan.free) }
+  scope :ent,  -> { Keygen.self_hosted? ? all  : subscribed_to(Plan.ent) }
+  scope :std,  -> { Keygen.self_hosted? ? none : subscribed_to(Plan.std) }
+  scope :dev,  -> { Keygen.self_hosted? ? none : subscribed_to(Plan.dev) }
+
+  delegate :max_users, :max_policies, :max_licenses, :max_products, :max_reqs, :max_admins,
+    :request_log_retention_duration, :event_log_retention_duration,
+    :max_storage, :max_transfer, :max_upload,
+    :ent?, :std?, :dev?,
+    to: :plan
 
   def billing!
     raise Keygen::Error::NotFoundError.new(model: Billing.name) unless
@@ -142,7 +195,7 @@ class Account < ApplicationRecord
   end
 
   def email
-    admins.first.email
+    admins.last.email
   end
 
   # TODO(ezekg) Temp attributes for backwards compat during DSA/ECDSA deploy
@@ -205,8 +258,7 @@ class Account < ApplicationRecord
   end
 
   def clear_cache!
-    Account.clear_cache! id
-    Account.clear_cache! slug
+    [id, slug, "cname:#{cname}", "cname:#{domain}"].each { Account.clear_cache! it }
   end
 
   def self.daily_request_count_cache_key_ts
@@ -266,34 +318,22 @@ class Account < ApplicationRecord
     total_licensed_users
   end
 
-  def trialing_or_free?
-    return true if billing.nil?
-
-    return (billing.trialing? && billing.card.nil?) ||
-            plan.free?
-  end
-
-  def free?
-    return false if billing.nil?
-
-    plan.free?
-  end
-
-  def paid?
-    return false if billing.nil?
-
-    return (billing.active? || billing.card.present?) &&
-           plan.paid?
-  end
-
-  def ent?
-    return false if billing.nil?
-
-    return plan.ent?
-  end
+  def trialing_or_free? = (billing.trialing? && billing.card.nil?) || plan.free?
+  def paid?             = (billing.active? || billing.card.present?) && plan.paid?
+  def free?             = plan.free?
 
   def protected?
     protected
+  end
+
+  def sso? = sso_organization_id?
+  def sso_for?(email)
+    return false if email.blank?
+
+    _, domain = email.downcase.match(/([^@]+)@(.+)/)
+                              .captures
+
+    domain.in?(sso_organization_domains)
   end
 
   def status
@@ -301,7 +341,7 @@ class Account < ApplicationRecord
   end
 
   def admins
-    users.admins
+    persisted? ? users.admins : users.select(&:admin?) # founding users are all admins
   end
 
   def technical_contacts
@@ -318,6 +358,10 @@ class Account < ApplicationRecord
     self.class.associated_to?(association)
   end
 
+  def free_or_disposable_domain?
+    admins.any?(&:free_or_disposable_email?)
+  end
+
   private
 
   def set_founding_nested_users_to_admins!
@@ -332,49 +376,42 @@ class Account < ApplicationRecord
   end
 
   def set_autogenerated_registration_info!
-    parsed_email = users.first.parsed_email
-    throw :abort if parsed_email.nil?
+    founder     = admins.last # founding admin
+    email_parts = founder.email_parts
+    user        = email_parts[:user]
+    host        = email_parts[:host]
 
-    user = parsed_email.fetch(:user)
-    host = parsed_email.fetch(:host)
+    self.slug ||= host.parameterize.dasherize.downcase
+    self.name ||= host
 
-    autogen_slug = slug || host.parameterize.dasherize.downcase
-    autogen_name = host
-
-    # Generate an account slug using the email if the current domain is a public
+    # generate an account slug using the email if the current domain is a public
     # email service or if an account with the domain already exists
-    if PUBLIC_EMAIL_DOMAINS.include?(host)
-      autogen_slug = user.parameterize.dasherize.downcase
-      autogen_name = user
+    if founder.free_or_disposable_email?
+      self.slug = user.parameterize.dasherize.downcase
+      self.name = user
     end
 
-    # FIXME(ezekg) Duplicate slug validation (name may be a UUID)
-    if autogen_slug =~ UUID_RE
-      errors.add :slug, :not_allowed, message: "cannot resemble a UUID"
+    # we don't want to allow uuids since they conflict with our primary keys
+    if slug in UUID_RE
+      errors.add :slug, :not_allowed, message: 'cannot resemble a UUID'
 
       throw :abort
     end
 
-    # Append a random string if slug is taken for public email service.
-    # Otherwise, don't allow duplicate accounts for taken domains.
-    if Account.exists?(slug: autogen_slug)
-      if PUBLIC_EMAIL_DOMAINS.include?(host)
-        autogen_slug += "-#{SecureRandom.hex(4)}"
-      else
-        errors.add :slug, :not_allowed, message: "already exists for this domain (please choose a different value or use account recovery)"
+    # append a random haiku if we're dealing with a public email service
+    if Account.exists?(slug:)
+      unless founder.free_or_disposable_email?
+        errors.add :slug, :not_allowed, message: 'already exists for this domain (please use a different domain or use account recovery)'
 
         throw :abort
       end
+
+      self.slug += "-#{Haikunator.haikunate}"
     end
-
-    self.name = autogen_name unless name.present?
-    self.slug = autogen_slug
   end
 
-  def generate_secret_key!
-    self.secret_key = SecureRandom.hex 64
-  end
-  alias_method :regenerate_secret_key!, :generate_secret_key!
+  def generate_secret_key!   = self.secret_key ||= SecureRandom.hex(64)
+  def regenerate_secret_key! = self.secret_key = SecureRandom.hex(64)
 
   def generate_rsa_keys!
     priv = if private_key.nil?
@@ -391,16 +428,27 @@ class Account < ApplicationRecord
   alias_method :regenerate_rsa_keys!, :generate_rsa_keys!
 
   def generate_ed25519_keys!
-    priv =
-      if ed25519_private_key.present?
-        Ed25519::SigningKey.new([ed25519_private_key].pack("H*"))
-      else
-        Ed25519::SigningKey.generate
-      end
+    priv = if ed25519_private_key.present?
+             Ed25519::SigningKey.new([ed25519_private_key].pack("H*"))
+           else
+             Ed25519::SigningKey.generate
+           end
     pub = priv.verify_key
 
     self.ed25519_private_key = priv.to_bytes.unpack1("H*")
     self.ed25519_public_key = pub.to_bytes.unpack1("H*")
   end
   alias_method :regenerate_ed25519_keys!, :generate_ed25519_keys!
+
+  def generate_ecdsa_keys!
+    ec = if ecdsa_private_key.nil?
+           OpenSSL::PKey::EC.generate('prime256v1') # aka secp256r1 and nist-p256
+         else
+           OpenSSL::PKey::EC.new(ecdsa_private_key)
+         end
+
+    self.ecdsa_private_key = ec.private_to_pem
+    self.ecdsa_public_key  = ec.public_to_pem
+  end
+  alias_method :regenerate_ecdsa_keys!, :generate_ecdsa_keys!
 end

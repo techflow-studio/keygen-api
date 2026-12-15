@@ -9,7 +9,7 @@ describe Policy, type: :model do
   it_behaves_like :environmental
   it_behaves_like :accountable
 
-  describe '#environment=' do
+  describe '#environment=', only: :ee do
     context 'on create' do
       it 'should apply default environment matching product' do
         environment = create(:environment, account:)
@@ -75,16 +75,36 @@ describe Policy, type: :model do
     end
 
     context 'on update' do
+      before { Sidekiq::Testing.inline! }
+      after  { Sidekiq::Testing.fake! }
+
       it 'should denormalize product to licenses' do
         product = create(:product, account:)
         policy  = create(:policy, account:, licenses: build_list(:license, 10, account:))
 
-        perform_enqueued_jobs only: Denormalizable::DenormalizeAssociationAsyncJob do
+        perform_enqueued_jobs only: Denormalizable::DenormalizeAsyncJob do
           policy.update!(product:)
         end
 
         policy.reload.licenses.each do |license|
           expect(license.product_id).to eq policy.product_id
+        end
+      end
+
+      it "should not denormalize product to other policies' licenses" do
+        policy = create(:policy, account:, licenses: build_list(:license, 3, account:))
+        other  = create(:policy, account:, licenses: build_list(:license, 3, account:))
+
+        perform_enqueued_jobs only: Denormalizable::DenormalizeAsyncJob do
+          policy.update!(product: create(:product, account:))
+        end
+
+        policy.reload.licenses.each do |license|
+          expect(license.product_id).to eq policy.product_id
+        end
+
+        other.reload.licenses.each do |license|
+          expect(license.product_id).to eq other.product_id
         end
       end
     end

@@ -23,7 +23,7 @@ module Api::V1
       # We're applying scopes and preloading after the policy scope because
       # our policy scope may include a UNION, and scopes/preloading need to
       # be applied after the UNION query has been performed.
-      users = apply_pagination(authorized_scope(apply_scopes(current_account.users)).preload(:role, :any_active_licenses))
+      users = apply_pagination(authorized_scope(apply_scopes(current_account.users)).preload(:any_active_licenses, role: :permissions))
       authorize! users
 
       render jsonapi: users
@@ -45,7 +45,7 @@ module Api::V1
           param :last_name, type: :string, allow_blank: true, optional: true
           param :email, type: :string
           param :password, type: :string, allow_nil: true, optional: true
-          param :metadata, type: :metadata, allow_blank: true, optional: true
+          param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true
           param :role, type: :string, inclusion: { in: %w[user admin developer sales-agent support-agent read-only] }, optional: true,
             if: -> { current_bearer&.has_role?(:admin) },
             transform: -> (k, v) {
@@ -56,7 +56,7 @@ module Api::V1
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? && current_bearer&.has_role?(:admin, :product, :environment) } do
+            param :permissions, type: :array, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :product, :environment) } do
               items type: :string
             end
           end
@@ -110,8 +110,8 @@ module Api::V1
           param :first_name, type: :string, allow_blank: true, allow_nil: true, optional: true
           param :last_name, type: :string, allow_blank: true, allow_nil: true, optional: true
           param :email, type: :string, optional: true
-          param :password, type: :string, allow_nil: true, optional: true, if: -> { current_bearer&.has_role?(:admin, :product, :environment) }
-          param :metadata, type: :metadata, allow_blank: true, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :sales_agent, :product, :environment) }
+          param :password, type: :string, allow_nil: true, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :product, :environment) }
+          param :metadata, type: :hash, depth: { maximum: 2 }, allow_blank: true, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :sales_agent, :product, :environment) }
           param :role, type: :string, inclusion: { in: %w[user admin developer sales-agent support-agent read-only] }, optional: true,
             if: -> { current_bearer&.has_role?(:admin) },
             transform: -> (k, v) {
@@ -122,7 +122,7 @@ module Api::V1
             next unless
               license.entitled?(:permissions)
 
-            param :permissions, type: :array, optional: true, if: -> { current_account.ent? && current_bearer&.has_role?(:admin, :product, :environment) } do
+            param :permissions, type: :array, optional: true, if: -> { current_bearer&.has_role?(:admin, :developer, :product, :environment) } do
               items type: :string
             end
           end

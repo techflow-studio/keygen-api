@@ -12,7 +12,6 @@ module RequestLogger
     event_logs
     accounts
     searches
-    metrics
     analytics
     health
     stripe
@@ -23,6 +22,7 @@ module RequestLogger
     Accept
     Content-Length
     Content-Type
+    Origin
     Host
   ]
 
@@ -72,39 +72,41 @@ module RequestLogger
 
       controller = request.path_parameters[:controller]
       return false if
-        REQUEST_LOG_IGNORED_RESOURCES.any? { controller&.include?(_1) }
+        REQUEST_LOG_IGNORED_RESOURCES.any? { controller&.include?(it) }
 
       Current.account.present?
     end
 
     def queue_request_log_worker
       return unless
-        Keygen.ee? && Keygen.ee { _1.entitled?(:request_logs) }
+        Keygen.ee? && Keygen.ee { it.entitled?(:request_logs) }
 
       return unless
         log_request?
 
       RequestLogWorker.perform_async(
-        Current.account.id,
-        Current.bearer&.class&.name,
-        Current.bearer&.id,
-        Current.resource&.class&.name,
-        Current.resource&.id,
-        Current.request_id,
-        request_log_request_time.iso8601(6),
-        request_log_user_agent,
-        request_log_method,
-        request_log_url,
-        request_log_request_body,
-        request_log_ip,
-        request_log_signature,
-        request_log_response_body,
-        request_log_status,
-        Current.environment&.id,
-        request_log_request_headers,
-        request_log_response_headers,
-        request_log_request_run_time,
-        request_log_request_queue_time,
+        'id' => Current.request_id,
+        'account_id' => Current.account.id,
+        'environment_id' => Current.environment&.id,
+        'requestor_type' => Current.bearer&.class&.name,
+        'requestor_id' => Current.bearer&.id,
+        'resource_type' => Current.resource&.class&.name,
+        'resource_id' => Current.resource&.id,
+        'created_date' => request_log_request_time.to_date.iso8601,
+        'created_at' => request_log_request_time.iso8601(6),
+        'user_agent' => request_log_user_agent,
+        'ip' => request_log_ip,
+        'method' => request_log_method,
+        'url' => request_log_url,
+        'request_headers' => request_log_request_headers,
+        'request_body' => request_log_request_body,
+        'response_signature' => request_log_signature,
+        'response_headers' => request_log_response_headers,
+        'response_body' => request_log_response_body,
+        'status' => request_log_status,
+        'queue_time' => request_log_request_queue_time,
+        'run_time' => request_log_request_run_time,
+        'ttl' => Current.account.request_log_retention_duration&.to_i,
       )
     rescue => e
       Keygen.logger.exception(e)
@@ -169,13 +171,15 @@ module RequestLogger
     end
 
     def request_log_request_body
-      params = request.filtered_parameters.slice(:meta, :data)
-      if params.present?
-        params.deep_transform_keys { |k| k.to_s.camelize(:lower) }
+      params = request.request_parameters.slice(:meta, :data)
+      return nil unless
+        params.present?
+
+      filterer = HashFilter.new(FILTER_KEYS, values: FILTER_VALUES)
+      filtered = filterer.filter(params)
+
+      filtered.deep_transform_keys { it.to_s.camelize(:lower) }
               .to_json
-      else
-        nil
-      end
     rescue => e
       Keygen.logger.exception(e)
     end
@@ -195,14 +199,22 @@ module RequestLogger
       return unless
         body.present?
 
-      return body unless
-        response.content_type&.include?('json')
+      mime_type, * = Mime::Type.parse(response.content_type.to_s)
+      filtered     = case mime_type
+                     in symbol: :jsonapi | :json
+                       filterer = HashFilter.new(FILTER_KEYS, values: FILTER_VALUES)
+                       params   = JSON.parse(body)
 
-      params   = JSON.parse(body)
-      filterer = ActiveSupport::ParameterFilter.new(%i[password digest token secret otp redirect])
-      filtered = filterer.filter(params)
+                       filterer.filter(params).to_json
+                     in symbol: :text | :html
+                       body
+                     in symbol: :binary
+                       nil # we don't ever want to store binary
+                     else
+                       nil
+                     end
 
-      filtered.to_json
+      filtered
     rescue => e
       Keygen.logger.exception(e)
     end

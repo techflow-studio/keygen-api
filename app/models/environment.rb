@@ -1,5 +1,6 @@
 class Environment < ApplicationRecord
   include Keygen::EE::ProtectedClass[entitlements: %i[environments]]
+  include Keygen::PortableClass
   include Accountable
   include Limitable
   include Orderable
@@ -7,6 +8,7 @@ class Environment < ApplicationRecord
   include Pageable
   include Roleable
   include Diffable
+  include Aliasable
 
   ISOLATION_STRATEGIES = %w[
     ISOLATED
@@ -17,21 +19,28 @@ class Environment < ApplicationRecord
     def owned = where(bearer: proxy_association.owner)
   end
 
+  has_many :sessions, dependent: :destroy_async do
+    def owned = where(bearer: proxy_association.owner)
+  end
+
   # TODO(ezekg) Should deleting queue up a cancelable background job?
-  has_many :webhook_endpoints,  dependent: :destroy_async
-  has_many :webhook_event,      dependent: :destroy_async
-  has_many :entitlements,       dependent: :destroy_async
-  has_many :groups,             dependent: :destroy_async
-  has_many :products,           dependent: :destroy_async
-  has_many :policies,           dependent: :destroy_async
-  has_many :licenses,           dependent: :destroy_async
-  has_many :license_users,      dependent: :destroy_async
-  has_many :machines,           dependent: :destroy_async
-  has_many :machine_processes,  dependent: :destroy_async
-  has_many :machine_components, dependent: :destroy_async
-  has_many :users,              dependent: :destroy_async
-  has_many :releases,           dependent: :destroy_async
-  has_many :release_artifacts,  dependent: :destroy_async
+  has_many :webhook_endpoints,   dependent: :destroy_async
+  has_many :webhook_events,      dependent: :destroy_async
+  has_many :entitlements,        dependent: :destroy_async
+  has_many :groups,              dependent: :destroy_async
+  has_many :products,            dependent: :destroy_async
+  has_many :policies,            dependent: :destroy_async
+  has_many :licenses,            dependent: :destroy_async
+  has_many :license_users,       dependent: :destroy_async
+  has_many :machines,            dependent: :destroy_async
+  has_many :machine_processes,   dependent: :destroy_async
+  has_many :machine_components,  dependent: :destroy_async
+  has_many :users,               dependent: :destroy_async
+  has_many :releases,            dependent: :destroy_async
+  has_many :release_artifacts,   dependent: :destroy_async
+  has_many :release_manifests,   dependent: :destroy_async
+  has_many :release_packages,    dependent: :destroy_async
+  has_many :release_descriptors, dependent: :destroy_async
 
   has_account
   has_role :environment
@@ -51,10 +60,6 @@ class Environment < ApplicationRecord
       destroy
       update
     ]
-
-  validate :enforce_founding_admins!,
-    if: :isolated?,
-    on: :create
 
   validates :code,
     exclusion: { in: EXCLUDED_ALIASES, message: 'is reserved' },
@@ -93,7 +98,7 @@ class Environment < ApplicationRecord
   }
 
   def self.cache_key(key, account:)      = [:envs, account.id, key, CACHE_KEY_VERSION].join(':')
-  def self.clear_cache!(*keys, account:) = keys.each { Rails.cache.delete(cache_key(_1, account:)) }
+  def self.clear_cache!(*keys, account:) = keys.each { Rails.cache.delete(cache_key(it, account:)) }
 
   def cache_key    = Environment.cache_key(id, account:)
   def clear_cache! = Environment.clear_cache!(id, code, account:)
@@ -103,7 +108,7 @@ class Environment < ApplicationRecord
 
   ##
   # admins returns the admins accessible from the environment.
-  def admins = account.admins.for_environment(self, strict: false)
+  def admins = account.admins.for_environment(self).union(account.admins.for_environment(nil))
 
   ##
   # codes returns the codes of the environments.
@@ -121,14 +126,5 @@ class Environment < ApplicationRecord
         account_id:,
       )
     end
-  end
-
-  def enforce_founding_admins!
-    return if
-      users.count(&:admin?) >= User::MINIMUM_ADMIN_COUNT
-
-    errors.add :admins, :required, message: "environment must have at least #{User::MINIMUM_ADMIN_COUNT} admin user"
-
-    throw :abort
   end
 end

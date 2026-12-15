@@ -81,7 +81,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a new packaged release for their account
@@ -158,7 +158,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a new unpackaged release for their account (implicit)
@@ -229,7 +229,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a new unpackaged release for their account (explicit)
@@ -303,7 +303,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a release for a package of another product
@@ -355,7 +355,7 @@ Feature: Create release
         }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin upserts a new release for their account
@@ -394,8 +394,100 @@ Feature: Create release
       """
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a new backdated release for their account
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "product"
+    And the current account has 14 "releases"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/releases" with the following:
+      """
+      {
+        "data": {
+          "type": "releases",
+          "attributes": {
+            "name": "Patch Release",
+            "channel": "stable",
+            "version": "1.9.99",
+            "backdated": "2016-09-05T22:53:37.000Z"
+          },
+          "relationships": {
+            "product": {
+              "data": {
+                "type": "products",
+                "id": "$products[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "release" with the following attributes:
+      """
+      {
+        "name": "Patch Release",
+        "channel": "stable",
+        "version": "1.9.99",
+        "backdated": "2016-09-05T22:53:37.000Z"
+      }
+      """
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 1 "event-log" job
+
+  Scenario: Admin creates a backdated release in the future
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "product"
+    And the current account has 14 "releases"
+    And I am an admin of account "test1"
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/releases" with the following:
+      """
+      {
+        "data": {
+          "type": "releases",
+          "attributes": {
+            "name": "Patch Release",
+            "channel": "stable",
+            "version": "1.9.99",
+            "backdated": "2552-09-05T22:53:37.000Z"
+          },
+          "relationships": {
+            "product": {
+              "data": {
+                "type": "products",
+                "id": "$products[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the response body should be an array of 1 error
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "must be in the past",
+        "code": "BACKDATED_INVALID",
+        "source": {
+          "pointer": "/data/attributes/backdated"
+        },
+        "links": {
+          "about": "https://keygen.sh/docs/api/releases/#releases-object-attrs-backdated"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 1 "request-log" job
+    And sidekiq should have 0 "event-log" jobs
 
   Scenario: Admin creates a new release for their account (free tier, limit not reached)
     Given the account "test1" is on a free tier
@@ -455,7 +547,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a new release for their account (free tier, limit reached)
@@ -499,7 +591,7 @@ Feature: Create release
       """
       {
         "title": "Unprocessable resource",
-        "detail": "Your tier's release limit of 10 has been reached for your account. Please upgrade to a paid tier and add a payment method at https://app.keygen.sh/billing.",
+        "detail": "Your tier's release limit of 10 has been reached for your account. Please upgrade to a paid tier and add a payment method at https://beta.portal.keygen.sh/goto/billing.",
         "source": {
           "pointer": "/data/relationships/account"
         },
@@ -507,7 +599,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a draft release for their account
@@ -558,7 +650,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a published release for their account
@@ -609,7 +701,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a yanked release for their account
@@ -654,7 +746,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a duplicate release (by tag)
@@ -704,7 +796,179 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a duplicate release (by tag, same package)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 3 "webhook-endpoints"
+    And the current account has 1 "product"
+    And the current account has 1 "package" for the last "product"
+    And the current account has 1 "release" for the last "product" and the last "package"
+    And the first "release" has the following attributes:
+      """
+      { "tag": "latest" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/releases" with the following:
+      """
+      {
+        "data": {
+          "type": "releases",
+          "attributes": {
+            "name": "Duplicate Tag",
+            "channel": "stable",
+            "version": "1.0.0",
+            "tag": "latest"
+          },
+          "relationships": {
+            "product": {
+              "data": {
+                "type": "products",
+                "id": "$products[0]"
+              }
+            },
+            "package": {
+              "data": {
+                "type": "packages",
+                "id": "$packages[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "422"
+    And the response body should be an array of 1 error
+    And the first error should have the following properties:
+      """
+      {
+        "title": "Unprocessable resource",
+        "detail": "tag already exists",
+        "code": "TAG_TAKEN",
+        "source": {
+          "pointer": "/data/attributes/tag"
+        }
+      }
+      """
+    And sidekiq should have 0 "webhook" jobs
+    And sidekiq should have 0 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a duplicate release (by tag, different package)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 3 "webhook-endpoints"
+    And the current account has 1 "product"
+    And the current account has 2 "packages" for the last "product"
+    And the current account has 1 "release" for the last "product" and the first "package"
+    And the first "release" has the following attributes:
+      """
+      { "tag": "latest" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/releases" with the following:
+      """
+      {
+        "data": {
+          "type": "releases",
+          "attributes": {
+            "name": "Duplicate Tag",
+            "channel": "stable",
+            "version": "1.0.0",
+            "tag": "latest"
+          },
+          "relationships": {
+            "product": {
+              "data": {
+                "type": "products",
+                "id": "$products[0]"
+              }
+            },
+            "package": {
+              "data": {
+                "type": "packages",
+                "id": "$packages[1]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "release" with the following attributes:
+      """
+      {
+        "name": "Duplicate Tag",
+        "channel": "stable",
+        "tag": "latest",
+        "version": "1.0.0",
+        "semver": {
+          "major": 1,
+          "minor": 0,
+          "patch": 0,
+          "prerelease": null,
+          "build": null
+        }
+      }
+      """
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin creates a duplicate release (by tag, different product)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 3 "webhook-endpoints"
+    And the current account has 2 "products"
+    And the current account has 1 "release" for the last "product"
+    And the first "release" has the following attributes:
+      """
+      { "tag": "latest" }
+      """
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/releases" with the following:
+      """
+      {
+        "data": {
+          "type": "releases",
+          "attributes": {
+            "name": "Duplicate Release",
+            "channel": "stable",
+            "version": "1.0.0",
+            "tag": "latest"
+          },
+          "relationships": {
+            "product": {
+              "data": {
+                "type": "products",
+                "id": "$products[0]"
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "201"
+    And the response body should be a "release" with the following attributes:
+      """
+      {
+        "name": "Duplicate Release",
+        "channel": "stable",
+        "tag": "latest",
+        "version": "1.0.0",
+        "semver": {
+          "major": 1,
+          "minor": 0,
+          "patch": 0,
+          "prerelease": null,
+          "build": null
+        }
+      }
+      """
+    And sidekiq should have 3 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a duplicate release (by version)
@@ -753,7 +1017,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a somewhat duplicate release
@@ -835,7 +1099,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates an alpha release
@@ -884,7 +1148,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a beta release
@@ -931,7 +1195,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a dev release
@@ -984,7 +1248,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates an alpha release on the stable channel
@@ -1028,7 +1292,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates an alpha release on the beta channel
@@ -1072,7 +1336,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a release with an invalid version (not a semver)
@@ -1116,7 +1380,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a release with an invalid version (v prefix)
@@ -1160,7 +1424,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1232,7 +1496,7 @@ Feature: Create release
       { "Keygen-Environment": "shared" }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a release with entitlement constraints
@@ -1289,7 +1553,7 @@ Feature: Create release
     And the current account should have 3 "entitlements"
     And the current account should have 1 "release"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a release with duplicate constraints
@@ -1367,7 +1631,7 @@ Feature: Create release
     And the current account should have 3 "entitlements"
     And the current account should have 0 "releases"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a release with invalid constraints
@@ -1434,7 +1698,7 @@ Feature: Create release
     And the current account should have 3 "entitlements"
     And the current account should have 0 "releases"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a release with entitlement constraints (has permission)
@@ -1494,7 +1758,7 @@ Feature: Create release
     And the current account should have 3 "entitlements"
     And the current account should have 1 "release"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a release with entitlement constraints (no permission)
@@ -1560,7 +1824,7 @@ Feature: Create release
     And the current account should have 3 "entitlements"
     And the current account should have 0 "releases"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a release with an invalid channel
@@ -1603,7 +1867,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" job
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a release with entitlement constraints that belong to another account
@@ -1687,7 +1951,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1772,7 +2036,7 @@ Feature: Create release
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a new release
@@ -1833,5 +2097,5 @@ Feature: Create release
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job

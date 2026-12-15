@@ -18,6 +18,17 @@ Feature: Show release artifact
     When I send a GET request to "/accounts/test1/artifacts/$0"
     Then the response status should be "403"
 
+  Scenario: Endpoint should be accessible from subdomain
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 3 "releases"
+    And the current account has 1 "artifact" for each "release"
+    And I use an authentication token
+    When I send a GET request to "//raw.pkg.keygen.sh/v1/accounts/test1/artifacts/$0"
+    Then the response status should be "303"
+    And the response body should be an "artifact"
+
   Scenario: Admin retrieves an artifact for their account
     Given I am an admin of account "test1"
     And the current account is "test1"
@@ -29,7 +40,7 @@ Feature: Show release artifact
     Then the response status should be "303"
     And the response body should be an "artifact"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 2 "metric" jobs
+    And sidekiq should have 2 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin retrieves an artifact by filename (for release by version)
@@ -61,6 +72,10 @@ Feature: Show release artifact
     And I use an authentication token
     When I send a GET request to "/accounts/test1/artifacts/Test.zip?release=1.2.0-beta.1"
     Then the response status should be "303"
+    And the response should contain the following headers:
+      """
+      { "Location": "https://s3.aws.test/artifacts/$account/fd10ab0c-c52a-412f-b34f-180eebd7325d/Test.zip" }
+      """
     And the response body should be an "artifact"
     And the response body should be an "artifact" with the following relationships:
       """
@@ -72,7 +87,7 @@ Feature: Show release artifact
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 2 "metric" jobs
+    And sidekiq should have 2 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin retrieves an artifact by filename (for release by tag)
@@ -115,7 +130,7 @@ Feature: Show release artifact
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 2 "metric" jobs
+    And sidekiq should have 2 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin retrieves an artifact by filename (for release by ID)
@@ -158,7 +173,7 @@ Feature: Show release artifact
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 2 "metric" jobs
+    And sidekiq should have 2 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin retrieves an artifact for their account (prefers no-download via header)
@@ -176,7 +191,7 @@ Feature: Show release artifact
     Then the response status should be "200"
     And the response body should be an "artifact" without a "redirect" link
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin retrieves an artifact for their account (prefers no-download via query parameter)
@@ -190,7 +205,7 @@ Feature: Show release artifact
     Then the response status should be "200"
     And the response body should be an "artifact" without a "redirect" link
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin retrieves an artifact for their account (prefers no-redirect via header)
@@ -208,7 +223,7 @@ Feature: Show release artifact
     Then the response status should be "200"
     And the response body should be an "artifact" with a "redirect" link
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 2 "metric" jobs
+    And sidekiq should have 2 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin retrieves an artifact for their account (prefers no-redirect via query parameter)
@@ -222,7 +237,7 @@ Feature: Show release artifact
     Then the response status should be "200"
     And the response body should be an "artifact" with a "redirect" link
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 2 "metric" jobs
+    And sidekiq should have 2 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin retrieves an artifact for their account (prefers via unsupported query parameter)
@@ -236,7 +251,47 @@ Feature: Show release artifact
     Then the response status should be "303"
     And the response body should be an "artifact"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 2 "metric" jobs
+    And sidekiq should have 2 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin retrieves an artifact using valid vanity filename
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 3 "releases"
+    And the current account has 1 "artifact" for each "release"
+    And the first "artifact" has the following attributes:
+      """
+      { "filename": "foo.zip" }
+      """
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts/$0/foo.zip"
+    Then the response status should be "303"
+    And the response should contain the following headers:
+      """
+      { "Location": "https://s3.aws.test/artifacts/$account/$releases[0]/foo.zip" }
+      """
+    And the response body should be an "artifact"
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 2 "event-log" jobs
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin retrieves an artifact using invalid vanity filename
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 3 "releases"
+    And the current account has 1 "artifact" for each "release"
+    And the first "artifact" has the following attributes:
+      """
+      { "filename": "foo.zip" }
+      """
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts/$0/bar.zip"
+    Then the response status should be "303"
+    And the response body should be an "artifact"
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 2 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Developer retrieves an artifact for their account
@@ -1482,6 +1537,33 @@ Feature: Show release artifact
     When I send a GET request to "/accounts/test1/artifacts/$0"
     Then the response status should be "404"
 
+  Scenario: License retrieves an artifact for a LICENSED release with an expired license for it (backdated, restrict access)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the last "product" has the following attributes:
+      """
+      { "distributionStrategy": "LICENSED" }
+      """
+    And the current account has 1 "release" for the last "product" with the following:
+      """
+      { "backdatedTo": "$time.3.months.ago" }
+      """
+    And the current account has 1 "artifact" for the last "release"
+    And the current account has 1 "policy" for the last "product"
+    And the last "policy" has the following attributes:
+      """
+      { "expirationStrategy": "RESTRICT_ACCESS" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And the last "license" has the following attributes:
+      """
+      { "expiry": "$time.2.months.ago" }
+      """
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts/$0"
+    Then the response status should be "303"
+
   Scenario: License retrieves an artifact for a LICENSED release with an expired license for it (revoke access)
     Given the current account is "test1"
     And the current account has 1 "product"
@@ -1490,6 +1572,33 @@ Feature: Show release artifact
       { "distributionStrategy": "LICENSED" }
       """
     And the current account has 1 "release" for the last "product"
+    And the current account has 1 "artifact" for the last "release"
+    And the current account has 1 "policy" for the last "product"
+    And the last "policy" has the following attributes:
+      """
+      { "expirationStrategy": "REVOKE_ACCESS" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And the last "license" has the following attributes:
+      """
+      { "expiry": "$time.2.months.ago" }
+      """
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts/$0"
+    Then the response status should be "404"
+
+  Scenario: License retrieves an artifact for a LICENSED release with an expired license for it (backdated, revoke access)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the last "product" has the following attributes:
+      """
+      { "distributionStrategy": "LICENSED" }
+      """
+    And the current account has 1 "release" for the last "product" with the following:
+      """
+      { "backdatedTo": "$time.3.months.ago" }
+      """
     And the current account has 1 "artifact" for the last "release"
     And the current account has 1 "policy" for the last "product"
     And the last "policy" has the following attributes:
@@ -1529,6 +1638,33 @@ Feature: Show release artifact
     And I use an authentication token
     When I send a GET request to "/accounts/test1/artifacts/$0"
     Then the response status should be "404"
+
+  Scenario: License retrieves an artifact for a LICENSED release with an expired license for it (expired before release, backdated, maintain access)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the last "product" has the following attributes:
+      """
+      { "distributionStrategy": "LICENSED" }
+      """
+    And the current account has 1 "release" for the last "product" with the following:
+      """
+      { "backdatedTo": "$time.3.months.ago" }
+      """
+    And the current account has 1 "artifact" for the last "release"
+    And the current account has 1 "policy" for the last "product"
+    And the last "policy" has the following attributes:
+      """
+      { "expirationStrategy": "MAINTAIN_ACCESS" }
+      """
+    And the current account has 1 "license" for the last "policy"
+    And the last "license" has the following attributes:
+      """
+      { "expiry": "$time.2.months.ago" }
+      """
+    And I am a license of account "test1"
+    And I use an authentication token
+    When I send a GET request to "/accounts/test1/artifacts/$0"
+    Then the response status should be "303"
 
   Scenario: License retrieves an artifact for a LICENSED release with an expired license for it (expired after release, maintain access)
     Given the current account is "test1"

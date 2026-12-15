@@ -39,7 +39,7 @@ Feature: Update user
     Then the response status should be "200"
     And the response body should be a "user" with the firstName "Elliot"
     And the response should contain a valid signature header for "test1"
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin updates a user for their account
@@ -62,7 +62,7 @@ Feature: Update user
     Then the response status should be "200"
     And the response body should be a "user" with the firstName "Mr. Robot"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Developer updates a user for their account
@@ -102,6 +102,24 @@ Feature: Update user
       }
       """
     Then the response status should be "200"
+
+  Scenario: Sales attempts to update an admin for their account
+    Given the current account is "test1"
+    And the current account has 1 "sales-agent"
+    And I am a sales agent of account "test1"
+    And I use an authentication token
+    When I send a PATCH request to "/accounts/test1/users/$0" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "firstName": "Mr. Robot"
+          }
+        }
+      }
+      """
+    Then the response status should be "403"
 
   Scenario: Support updates a user for their account
     Given the current account is "test1"
@@ -157,7 +175,7 @@ Feature: Update user
       }
       """
     Then the response status should be "401"
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin promotes a user to admin for their account
@@ -179,7 +197,7 @@ Feature: Update user
     Then the response status should be "200"
     And the response body should be a "user" with the role "admin"
     And the account "test1" should have 2 "admins"
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin promotes a user to developer for their account
@@ -200,7 +218,7 @@ Feature: Update user
       """
     Then the response status should be "200"
     And the response body should be a "user" with the role "developer"
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin promotes a user to sales for their account
@@ -221,7 +239,7 @@ Feature: Update user
       """
     Then the response status should be "200"
     And the response body should be a "user" with the role "sales-agent"
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin promotes a user to support for their account
@@ -242,7 +260,7 @@ Feature: Update user
       """
     Then the response status should be "200"
     And the response body should be a "user" with the role "support-agent"
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin sets a user to read-only for their account
@@ -263,7 +281,7 @@ Feature: Update user
       """
     Then the response status should be "200"
     And the response body should be a "user" with the role "read-only"
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin promotes a user with an invalid role name for their account
@@ -295,7 +313,7 @@ Feature: Update user
         }
       }
       """
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin promotes a user to a product role for their account
@@ -317,7 +335,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to escalate their privileges to an admin role
@@ -340,7 +358,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 1 "admin"
 
@@ -364,7 +382,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 0 "developers"
     And the account "test1" should have 1 "admin"
@@ -389,7 +407,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 0 "sales-agent"
     And the account "test1" should have 1 "admin"
@@ -414,7 +432,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 0 "support-agent"
     And the account "test1" should have 1 "admin"
@@ -439,7 +457,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 0 "read-only"
     And the account "test1" should have 1 "admin"
@@ -464,7 +482,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 0 "products"
     And the account "test1" should have 1 "admin"
@@ -489,7 +507,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 0 "licenses"
     And the account "test1" should have 1 "admin"
@@ -514,7 +532,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 1 "admin"
 
@@ -538,7 +556,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 1 "admin"
 
@@ -562,7 +580,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
     And the account "test1" should have 1 "admin"
 
@@ -663,6 +681,7 @@ Feature: Update user
   Scenario: Admin attempts to demote themself to user when they're the only admin for an isolated environment
     Given the current account is "test1"
     And the current account has 1 isolated "environment"
+    And the current account has 1 isolated "admin"
     And I am the last admin of account "test1"
     And I use an authentication token
     And I send the following headers:
@@ -680,19 +699,7 @@ Feature: Update user
         }
       }
       """
-    Then the response status should be "422"
-    And the first error should have the following properties:
-      """
-      {
-        "title": "Unprocessable resource",
-        "detail": "environment must have at least 1 admin user",
-        "source": {
-          "pointer": "/data/relationships/environment"
-        },
-        "code": "ENVIRONMENT_ADMINS_REQUIRED"
-      }
-      """
-    And the current user should have 1 "token"
+    Then the response status should be "200"
 
   @ee
   Scenario: Admin attempts to demote themself to user when they're not the only admin for a shared environment
@@ -759,7 +766,7 @@ Feature: Update user
       { "customerId": "cust_gV4dW9jrc" }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin updates a users metadata with a nested hash
@@ -789,7 +796,7 @@ Feature: Update user
       }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin updates a users metadata with a nested hash of non-scalar values (hash)
@@ -806,7 +813,41 @@ Feature: Update user
           "attributes": {
             "metadata": {
               "object": {
-                "object": { "key": "value" }
+                "nested": { "key": "value" }
+              }
+            }
+          }
+        }
+      }
+      """
+    Then the response status should be "200"
+    And the response body should be a "user" with the following "metadata":
+      """
+      {
+        "object": {
+          "nested": { "key": "value" }
+        }
+      }
+      """
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin updates a users metadata with a deeply nested hash of non-scalar values (hash)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
+    And the current account has 1 "user"
+    And I use an authentication token
+    When I send a PATCH request to "/accounts/test1/users/$1" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "metadata": {
+              "object": {
+                "nested": [{ "key": "value" }]
               }
             }
           }
@@ -818,9 +859,9 @@ Feature: Update user
       """
       {
         "title": "Bad request",
-        "detail": "type mismatch (received object expected metadata object)",
+        "detail": "maximum depth of 2 exceeded",
         "source": {
-          "pointer": "/data/attributes/metadata"
+          "pointer": "/data/attributes/metadata/object/nested/0"
         }
       }
       """
@@ -849,14 +890,53 @@ Feature: Update user
         }
       }
       """
+     Then the response status should be "200"
+    And the response body should be a "user" with the following "metadata":
+      """
+      {
+        "array": [
+          "foo",
+          "bar",
+          { "key": "value" },
+          "baz"
+        ]
+      }
+      """
+    And sidekiq should have 2 "webhook" jobs
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Admin updates a users metadata with a deeply nested hash of non-scalar values (array)
+    Given I am an admin of account "test1"
+    And the current account is "test1"
+    And the current account has 2 "webhook-endpoints"
+    And the current account has 1 "user"
+    And I use an authentication token
+    When I send a PATCH request to "/accounts/test1/users/$1" with the following:
+      """
+      {
+        "data": {
+          "type": "users",
+          "attributes": {
+            "metadata": {
+              "array": [
+                { "foo": 1 },
+                { "bar": 2 },
+                { "baz": [3] }
+              ]
+            }
+          }
+        }
+      }
+      """
     Then the response status should be "400"
     And the first error should have the following properties:
       """
       {
         "title": "Bad request",
-        "detail": "type mismatch (received object expected metadata object)",
+        "detail": "maximum depth of 2 exceeded",
         "source": {
-          "pointer": "/data/attributes/metadata"
+          "pointer": "/data/attributes/metadata/array/2/baz"
         }
       }
       """
@@ -1107,16 +1187,12 @@ Feature: Update user
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 error
-    And the first error should have the following properties:
+    Then the response status should be "200"
+    And the response body should be a "user" with the following attributes:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
-        }
+        "permissions": ["license.validate"],
+        "role": "user"
       }
       """
 
@@ -1163,16 +1239,12 @@ Feature: Update user
         }
       }
       """
-    Then the response status should be "400"
-    And the response body should be an array of 1 error
-    And the first error should have the following properties:
+     Then the response status should be "200"
+    And the response body should be a "user" with the following attributes:
       """
       {
-        "title": "Bad request",
-        "detail": "unpermitted parameter",
-        "source": {
-          "pointer": "/data/attributes/permissions"
-        }
+        "permissions": [],
+        "role": "user"
       }
       """
 
@@ -1233,6 +1305,10 @@ Feature: Update user
     Given I am an admin of account "ent1"
     And the current account is "ent1"
     And the current account has 2 "admins"
+    And the first "admin" has the following permissions:
+      """
+      ["admin.update", "admin.read", "user.update", "user.read", "license.read", "license.validate", "machine.read"]
+      """
     And I use an authentication token
     When I send a PATCH request to "/accounts/ent1/users/$1" with the following:
       """
@@ -1352,6 +1428,7 @@ Feature: Update user
   Scenario: Admin updates their permissions (isolated environment, other admins without full permissions)
     Given the current account is "ent1"
     And the current account has 1 isolated "environment"
+    And the current account has 1 isolated "admin"
     And the current account has 2 isolated "admins" with the following:
       """
       { "permissions": ["license.validate"] }
@@ -1369,18 +1446,7 @@ Feature: Update user
         }
       }
       """
-    Then the response status should be "422"
-    And the first error should have the following properties:
-      """
-      {
-        "title": "Unprocessable resource",
-        "detail": "environment must have at least 1 admin user with a full permission set",
-        "source": {
-          "pointer": "/data/relationships/environment"
-        },
-        "code": "ENVIRONMENT_ADMINS_REQUIRED"
-      }
-      """
+    Then the response status should be "200"
 
   @ee
   Scenario: Admin updates their permissions (shared environment, other admins without full permissions)
@@ -1547,15 +1613,7 @@ Feature: Update user
         }
       }
       """
-    Then the response status should be "403"
-    And the response body should be an array of 1 error
-    And the first error should have the following properties:
-      """
-      {
-        "title": "Access denied",
-        "detail": "You do not have permission to complete the request (product lacks permission to perform action)"
-      }
-      """
+    Then the response status should be "404"
 
   @ee
   Scenario: Product escalates a user's permissions
@@ -1625,7 +1683,7 @@ Feature: Update user
       { "customerId": "cust_gV4dW9jrc" }
       """
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product promotes a user's role to admin
@@ -1654,7 +1712,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User updates their metadata
@@ -1678,7 +1736,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1693,7 +1751,7 @@ Feature: Update user
       """
       { "keygen-environment": "isolated" }
       """
-    When I send a PATCH request to "/accounts/test1/users/$2" with the following:
+    When I send a PATCH request to "/accounts/test1/users/$1" with the following:
       """
       {
         "data": {
@@ -1707,7 +1765,7 @@ Feature: Update user
     Then the response status should be "200"
     And the response body should be a "user" with the firstName "Isolated Robot"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product updates a user for their product
@@ -1737,7 +1795,7 @@ Feature: Update user
     Then the response status should be "200"
     And the response body should be a "user" with the firstName "Mr. Robot"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product attempts to update a user for another product
@@ -1761,7 +1819,7 @@ Feature: Update user
     Then the response status should be "200"
     And the response body should be a "user" with the firstName "Mr. Robot"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to update an associated user
@@ -1788,7 +1846,7 @@ Feature: Update user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to update their password directly
@@ -1810,7 +1868,7 @@ Feature: Update user
       """
     Then the response status should be "400"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User attempts to update another user's password
@@ -1832,7 +1890,7 @@ Feature: Update user
       """
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to update a user's password
@@ -1858,7 +1916,7 @@ Feature: Update user
       { "passwordDigest": null }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin attempts to remove a user's password
@@ -1884,7 +1942,7 @@ Feature: Update user
       { "passwordDigest": null }
       """
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product attempts to update a user's password
@@ -1907,5 +1965,5 @@ Feature: Update user
       """
     Then the response status should be "200"
     And sidekiq should have 2 "webhook" jobs
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job

@@ -27,7 +27,7 @@ Feature: Manage second factors for user
     Then the response status should be "200"
     And the response body should be an array with 1 "second-factor"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin lists second factors while having 2FA enabled
@@ -40,7 +40,7 @@ Feature: Manage second factors for user
     Then the response status should be "200"
     And the response body should be an array with 1 "second-factor"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin lists second factors while having no second factor
@@ -53,7 +53,7 @@ Feature: Manage second factors for user
     Then the response status should be "200"
     And the response body should be an array with 0 "second-factors"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin lists a user's second factors and the user has 2FA disabled
@@ -67,7 +67,7 @@ Feature: Manage second factors for user
     Then the response status should be "200"
     And the response body should be an array with 1 "second-factor"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin lists a user's second factors and the user has 2FA enabled
@@ -81,7 +81,7 @@ Feature: Manage second factors for user
     Then the response status should be "200"
     And the response body should be an array with 1 "second-factor"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin lists a user's second factors and the user has no second factors
@@ -95,7 +95,7 @@ Feature: Manage second factors for user
     Then the response status should be "200"
     And the response body should be an array with 0 "second-factors"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User lists second factors while having 2FA disabled
@@ -109,7 +109,7 @@ Feature: Manage second factors for user
     Then the response status should be "200"
     And the response body should be an array with 1 "second-factors"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User lists second factors while having 2FA enabled
@@ -123,7 +123,7 @@ Feature: Manage second factors for user
     Then the response status should be "200"
     And the response body should be an array with 1 "second-factors"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User lists second factors while having no second factor
@@ -137,7 +137,7 @@ Feature: Manage second factors for user
     Then the response status should be "200"
     And the response body should be an array with 0 "second-factors"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User lists an admin's second factors
@@ -150,7 +150,7 @@ Feature: Manage second factors for user
     When I send a GET request to "/accounts/test1/users/$0/second-factors"
     Then the response status should be "404"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -169,7 +169,7 @@ Feature: Manage second factors for user
     When I send a GET request to "/accounts/test1/users/$1/second-factors"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -188,7 +188,7 @@ Feature: Manage second factors for user
     When I send a GET request to "/accounts/test1/users/$1/second-factors"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product lists an admin's second factors
@@ -199,10 +199,7 @@ Feature: Manage second factors for user
     And I am a product of account "test1"
     And I use an authentication token
     When I send a GET request to "/accounts/test1/users/$0/second-factors"
-    Then the response status should be "403"
-    And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
-    And sidekiq should have 1 "request-log" job
+    Then the response status should be "404"
 
   Scenario: Product lists a user's second factors
     Given the current account is "test1"
@@ -215,7 +212,7 @@ Feature: Manage second factors for user
     When I send a GET request to "/accounts/test1/users/$1/second-factors"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   # Second factor show
@@ -234,7 +231,7 @@ Feature: Manage second factors for user
     And the response body should be a "second-factor" with a "secret" attribute
     And the response body should be a "second-factor" with a "uri" attribute
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin retrieves a second factor while having 2FA enabled
@@ -252,7 +249,7 @@ Feature: Manage second factors for user
     And the response body should be a "second-factor" without a "secret" attribute
     And the response body should be a "second-factor" without a "uri" attribute
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User retrieves a second factor while having 2FA disabled
@@ -270,7 +267,7 @@ Feature: Manage second factors for user
       """
     And the response body should be a "second-factor" with a uri
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User retrieves a second factor while having 2FA enabled
@@ -288,7 +285,7 @@ Feature: Manage second factors for user
       """
     And the response body should be a "second-factor" without a "uri" attribute
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -303,7 +300,7 @@ Feature: Manage second factors for user
     When I send a GET request to "/accounts/test1/users/$1/second-factors/$0?environment=shared"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product retrieve a user's second factor
@@ -317,7 +314,7 @@ Feature: Manage second factors for user
     When I send a GET request to "/accounts/test1/users/$1/second-factors/$0"
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   # Second factor creation
@@ -337,7 +334,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "201"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: User creates a second factor while having no other second factor and providing a correct password
@@ -357,7 +354,27 @@ Feature: Manage second factors for user
       """
     Then the response status should be "201"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Read only creates a second factor while having no other second factor and providing a correct password
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "read-only"
+    And I am a read only of account "test1"
+    And I do not have 2FA
+    And I use an authentication token
+    When I send a POST request to "/accounts/test1/users/$current/second-factors" with the following:
+      """
+      {
+        "meta": {
+          "password": "password"
+        }
+      }
+      """
+    Then the response status should be "201"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -383,7 +400,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product creates a second factor for a user with no other second factor and provides a correct password
@@ -404,7 +421,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a second factor while having no other second factor and providing an incorrect password
@@ -434,7 +451,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a second factor while having 2FA disabled and providing a correct password
@@ -453,7 +470,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "409"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a second factor while having 2FA disabled and providing a correct OTP
@@ -483,7 +500,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a second factor while having 2FA enabled and providing a correct OTP
@@ -502,7 +519,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "409"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a second factor while having 2FA enabled and providing a correct password
@@ -532,7 +549,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a second factor while having 2FA enabled and providing an incorrect password
@@ -562,7 +579,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin creates a second factor while having 2FA enabled and providing an incorrect OTP
@@ -592,7 +609,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   # Second factor enable
@@ -618,7 +635,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "200"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin enables a second factor while having 2FA enabled and providing a correct OTP
@@ -643,7 +660,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "200"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin enables a second factor while having 2FA disabled and providing an incorrect OTP
@@ -679,7 +696,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin enables a second factor while having 2FA disabled and without an OTP
@@ -711,7 +728,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
    Scenario: User enables a second factor while having 2FA disabled and providing a correct OTP
@@ -737,7 +754,33 @@ Feature: Manage second factors for user
       """
     Then the response status should be "200"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Read only enables a second factor while having 2FA disabled and providing a correct OTP
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "read-only"
+    And I am a read only of account "test1"
+    And I have 2FA disabled
+    And I use an authentication token
+    When I send a PATCH request to "/accounts/test1/users/$current/second-factors/$0" with the following:
+      """
+      {
+        "data": {
+          "type": "second-factors",
+          "attributes": {
+            "enabled": true
+          }
+        },
+        "meta": {
+          "otp": "$otp"
+        }
+      }
+      """
+    Then the response status should be "200"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -769,7 +812,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product attempts to enable a user's second factor
@@ -796,7 +839,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   # Second factor disable
@@ -822,7 +865,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "200"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin disables a second factor while having 2FA enabled and providing a correct OTP
@@ -847,7 +890,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "200"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin disables a second factor while having 2FA enabled and providing an incorrect OTP
@@ -883,7 +926,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin disables a second factor while having 2FA enabled and without an OTP
@@ -915,7 +958,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User disables a second factor while having 2FA enabled and providing a correct OTP
@@ -941,7 +984,33 @@ Feature: Manage second factors for user
       """
     Then the response status should be "200"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Read only disables a second factor while having 2FA enabled and providing a correct OTP
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "read-only"
+    And I am a read only of account "test1"
+    And I have 2FA enabled
+    And I use an authentication token
+    When I send a PATCH request to "/accounts/test1/users/$current/second-factors/$0" with the following:
+      """
+      {
+        "data": {
+          "type": "second-factors",
+          "attributes": {
+            "enabled": false
+          }
+        },
+        "meta": {
+          "otp": "$otp"
+        }
+      }
+      """
+    Then the response status should be "200"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -973,7 +1042,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product attempts to disable a user's second factor
@@ -1000,7 +1069,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   # Second factor deletion
@@ -1020,7 +1089,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "204"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin deletes a second factor while having 2FA disabled
@@ -1032,7 +1101,7 @@ Feature: Manage second factors for user
     When I send a DELETE request to "/accounts/test1/users/$0/second-factors/$0"
     Then the response status should be "204"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   Scenario: Admin deletes a second factor while having 2FA enabled and providing an incorrect OTP
@@ -1062,7 +1131,7 @@ Feature: Manage second factors for user
       }
       """
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: User deletes a second factor while having 2FA enabled and providing a correct OTP
@@ -1082,7 +1151,27 @@ Feature: Manage second factors for user
       """
     Then the response status should be "204"
     And sidekiq should have 1 "webhook" job
-    And sidekiq should have 1 "metric" job
+    And sidekiq should have 1 "event-log" job
+    And sidekiq should have 1 "request-log" job
+
+  Scenario: Read only deletes a second factor while having 2FA enabled and providing a correct OTP
+    Given the current account is "test1"
+    And the current account has 1 "webhook-endpoint"
+    And the current account has 1 "read-only"
+    And I am a read only of account "test1"
+    And I have 2FA enabled
+    And I use an authentication token
+    When I send a DELETE request to "/accounts/test1/users/$current/second-factors/$0" with the following:
+      """
+      {
+        "meta": {
+          "otp": "$otp"
+        }
+      }
+      """
+    Then the response status should be "204"
+    And sidekiq should have 1 "webhook" job
+    And sidekiq should have 1 "event-log" job
     And sidekiq should have 1 "request-log" job
 
   @ee
@@ -1104,7 +1193,7 @@ Feature: Manage second factors for user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job
 
   Scenario: Product attempts to delete a user's second factor
@@ -1125,5 +1214,5 @@ Feature: Manage second factors for user
       """
     Then the response status should be "403"
     And sidekiq should have 0 "webhook" jobs
-    And sidekiq should have 0 "metric" jobs
+    And sidekiq should have 0 "event-log" jobs
     And sidekiq should have 1 "request-log" job

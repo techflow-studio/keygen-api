@@ -13,6 +13,10 @@ module Api::V1::ReleaseEngines
       packages = authorized_scope(apply_scopes(current_account.release_packages.pypi))
       authorize! packages
 
+      # for etag support
+      return unless
+        stale?(packages, cache_control: { max_age: 10.minutes, private: true })
+
       render 'api/v1/release_engines/pypi/simple/index',
         layout: 'layouts/simple',
         locals: {
@@ -24,9 +28,14 @@ module Api::V1::ReleaseEngines
     def show
       authorize! package
 
-      artifacts = package.artifacts.order_by_version.preload(release: %i[product entitlements constraints])
+      artifacts = authorized_scope(package.artifacts).order_by_version.preload(release: %i[product entitlements constraints])
       authorize! artifacts,
         to: :index?
+
+      # FIXME(ezekg) https://github.com/brianhempel/active_record_union/issues/35
+      last_modified = artifacts.collect(&:updated_at).max
+      return unless
+        stale?(etag: artifacts, last_modified:, cache_control: { max_age: 10.minutes, private: true })
 
       render 'api/v1/release_engines/pypi/simple/show',
         layout: 'layouts/simple',
@@ -35,6 +44,14 @@ module Api::V1::ReleaseEngines
           package:,
           artifacts:,
         }
+    rescue ActionPolicy::Unauthorized
+      # FIXME(ezekg) Although we leak information here, we improve DX by letting pip prompt
+      #              the end-user for authentication when the package requires it.
+      if current_bearer.nil?
+        render_unauthorized
+      else
+        raise
+      end
     end
 
     private
@@ -42,8 +59,10 @@ module Api::V1::ReleaseEngines
     attr_reader :package
 
     def set_package
-      Current.resource = @package = FindByAliasService.call(
-        authorized_scope(current_account.release_packages.pypi),
+      scoped_packages = authorized_scope(current_account.release_packages.pypi, with: ReleaseEngines::Pypi::ReleasePackagePolicy) # see below comment
+
+      @package = Current.resource = FindByAliasService.call(
+        scoped_packages,
         id: params[:package],
         aliases: :key,
       )
@@ -58,7 +77,7 @@ module Api::V1::ReleaseEngines
       #             users to set --index-url=<keygen>, and we'll redirect non-existent
       #             packages to PyPI for fulfillment.
       #
-      # TODO(ezekg) Make this configurable?
+      # TODO(ezekg) make this configurable?
       url = URI.parse("https://pypi.org/simple")
       pkg = CGI.escape(params[:package])
 

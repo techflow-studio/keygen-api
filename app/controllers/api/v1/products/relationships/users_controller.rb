@@ -12,7 +12,7 @@ module Api::V1::Products::Relationships
     authorize :product
 
     def index
-      users = apply_pagination(authorized_scope(apply_scopes(product_users)).preload(:role))
+      users = apply_pagination(authorized_scope(apply_scopes(product_users)).preload(:any_active_licenses, role: :permissions))
       authorize! users,
         with: Products::UserPolicy
 
@@ -38,9 +38,11 @@ module Api::V1::Products::Relationships
     def set_product
       scoped_products = authorized_scope(current_account.products)
 
-      @product = scoped_products.find(params[:product_id])
-
-      Current.resource = product
+      @product = Current.resource = FindByAliasService.call(
+        scoped_products,
+        id: params[:product_id],
+        aliases: :code,
+      )
     end
   end
 end

@@ -3,7 +3,7 @@
 class User < ApplicationRecord
   MINIMUM_ADMIN_COUNT = 1
 
-  include UnionOf::Macro
+  include Keygen::PortableClass
   include PasswordResettable
   include Environmental
   include Accountable
@@ -24,21 +24,22 @@ class User < ApplicationRecord
   end
   # FIXME(ezekg) Not sold on this naming but I can't think of anything better.
   #              Maybe collaborators or associated_users?
-  has_many :teammates, -> user { distinct.reorder(created_at: DEFAULT_SORT_ORDER).excluding(user) },
+  has_many :teammates, -> user { distinct.reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER).excluding(user) },
     through: :licenses,
     source: :users
-  has_many :products, -> { distinct.reorder(created_at: DEFAULT_SORT_ORDER) }, through: :licenses
-  has_many :policies, -> { distinct.reorder(created_at: DEFAULT_SORT_ORDER) }, through: :licenses
-  has_many :license_entitlements, -> { distinct.reorder(created_at: DEFAULT_SORT_ORDER) }, through: :licenses
-  has_many :policy_entitlements, -> { distinct.reorder(created_at: DEFAULT_SORT_ORDER) }, through: :licenses
+  has_many :products, -> { distinct.reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER) }, through: :licenses
+  has_many :policies, -> { distinct.reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER) }, through: :licenses
+  has_many :license_entitlements, -> { distinct.reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER) }, through: :licenses
+  has_many :policy_entitlements, -> { distinct.reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER) }, through: :licenses
   has_many :owned_machines, dependent: :destroy_async, class_name: Machine.name, foreign_key: :owner_id
-  has_many :machines, -> { distinct.reorder(created_at: DEFAULT_SORT_ORDER) }, through: :licenses do
+  has_many :machines, -> { distinct.reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER) }, through: :licenses do
     def owned = where(owner: proxy_association.owner)
   end
   has_many :components, through: :machines
   has_many :processes, through: :machines
   has_many :tokens, as: :bearer, dependent: :destroy_async
-  has_many :releases, -> { distinct.reorder(created_at: DEFAULT_SORT_ORDER) },
+  has_many :sessions, as: :bearer, dependent: :destroy_async
+  has_many :releases, -> { distinct.reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER) },
     through: :products
   has_many :event_logs,
     as: :resource
@@ -59,12 +60,12 @@ class User < ApplicationRecord
     union_of: %i[owned_licenses user_licenses],
     class_name: License.name
 
-  has_secure_password :password, validations: false
+  has_secure_password :password, validations: false, reset_token: false
   has_environment
   has_account inverse_of: :users
   has_default_role :user
   has_permissions -> user {
-      role = if user.respond_to?(:role)
+      role = if user.present?
                user.role
              else
                nil
@@ -80,7 +81,7 @@ class User < ApplicationRecord
       end
     },
     default: -> user {
-      role = if user.respond_to?(:role)
+      role = if user.present?
                user.role
              else
                nil
@@ -96,13 +97,22 @@ class User < ApplicationRecord
       in Role(:read_only)
         Permission::READ_ONLY_PERMISSIONS
       else
-        Permission::USER_PERMISSIONS - %w[
-          account.read
-          license.users.attach
-          license.users.detach
-          policy.read
-          product.read
-        ]
+        default_permissions = if user.present?
+                                user.account.settings.default_user_permissions
+                              else
+                                nil
+                              end
+
+        default_permissions.presence || (
+          # we're omitting some for backwards compatibility
+          Permission::USER_PERMISSIONS - %w[
+            account.read
+            license.users.attach
+            license.users.detach
+            policy.read
+            product.read
+          ]
+        )
       end
     }
 
@@ -110,9 +120,6 @@ class User < ApplicationRecord
 
   before_destroy :enforce_admin_minimums_on_account!
   before_update :enforce_admin_minimums_on_account!, if: -> { role.present? && role.changed? }
-
-  before_destroy :enforce_admin_minimums_on_environment!
-  before_update :enforce_admin_minimums_on_environment!, if: -> { role.present? && role.changed? }
 
   # Tokens should be revoked when role is changed
   before_update -> { revoke_tokens!(except: Current.token) },
@@ -127,7 +134,15 @@ class User < ApplicationRecord
 
   validates :email, email: true, presence: true, length: { maximum: 255 }, uniqueness: { case_sensitive: false, scope: :account_id }
   validates :password, length: { minimum: 6, maximum: 72.bytes }, allow_nil: true
-  validates :metadata, length: { maximum: 64, message: "too many keys (exceeded limit of 64 keys)" }
+  validates :first_name, length: { maximum: 255 }
+  validates :last_name, length: { maximum: 255 }
+
+  validates :metadata,
+    json: {
+      maximum_bytesize: 16.kilobytes,
+      maximum_depth: 4,
+      maximum_keys: 64,
+    }
 
   validate on: :create, if: -> { id_before_type_cast.present? } do
     errors.add :id, :invalid, message: 'must be a valid UUID' if
@@ -280,8 +295,10 @@ class User < ApplicationRecord
 
   scope :accessible_by, -> accessor {
     case accessor
-    in role: Role(:admin | :product) # give products the ability to read all users
+    in role: Role(:admin)
       all
+    in role: Role(:product) # give products the ability to read all users
+      with_role(:user)
     in role: Role(:environment)
       for_environment(accessor.id)
     in role: Role(:user)
@@ -323,7 +340,7 @@ class User < ApplicationRecord
         where(id: user), # itself
       )
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
   scope :for_group, -> id { where(group: id) }
@@ -345,7 +362,7 @@ class User < ApplicationRecord
         where('users.created_at >= ?', t).unbanned,
       )
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
   scope :inactive, -> (t = 90.days.ago) {
@@ -362,6 +379,8 @@ class User < ApplicationRecord
       where.not(sub_query)
     end
   }
+
+  def self.emails = reorder(email: :asc).pluck(:email)
 
   # FIXME(ezekg) The :teammates association isn't the most efficient for large accounts,
   #              so we're going to use an optimized version of the ids reader.
@@ -423,20 +442,25 @@ class User < ApplicationRecord
     [first_name, last_name].join " "
   end
 
-  def parsed_email
-    return nil if email.nil?
+  def email_parts = email.match(EMAIL_PARTS_RE)&.named_captures&.with_indifferent_access
+  def email_user  = email_parts[:user]
+  def email_host  = email_parts[:host]
 
-    user, host = email.downcase.match(/([^@]+)@(.+)/).captures
+  def email_checker        = @email_checker ||= EmailCheck::EmailAddress.new(email)
+  def email_domain_has_mx? = @email_mx      ||= email_checker.domain_has_mx?
 
-    {
-      user: user,
-      host: host,
-    }
+  def free_or_disposable_email?
+    email_checker.free_email_provider? || email_checker.disposable? || email_checker.educational?
   end
 
-  def password?
-    password_digest?
-  end
+  def single_sign_on_enabled? = !role.user? && account.sso?
+  alias :sso_enabled? :single_sign_on_enabled?
+
+  def password?     = password_digest?
+  def passwordless? = !password?
+
+  # NOTE(ezekg) a "managed user" is a passwordless user with the "user" role
+  def managed? = has_role?(:user) && passwordless? && account.protected?
 
   def active?(t = 90.days.ago)
     created_at >= t || any_active_licenses.any?
@@ -482,13 +506,14 @@ class User < ApplicationRecord
   end
 
   def revoke_tokens!(except: nil)
-    s = if except.present?
-          tokens.where.not(id: except)
-        else
-          tokens
-        end
+    scope = if except.present?
+              tokens.where.not(id: except)
+            else
+              tokens
+            end
 
-    s.destroy_all
+    scope.preload(:sessions)
+         .destroy_all
   end
 
   def revoke_tokens(...)
@@ -497,12 +522,15 @@ class User < ApplicationRecord
     nil
   end
 
-  def enforce_admin_minimums_on_account!     = enforce_admin_minimums_for(:account,     abort_on_error: true)
-  def enforce_admin_minimums_on_environment! = enforce_admin_minimums_for(:environment, abort_on_error: true)
+  def enforce_admin_minimums_on_account! = enforce_admin_minimums_for(:account, abort_on_error: true)
   def enforce_admin_minimums_for(association_name, abort_on_error: false)
     association = public_send(association_name)
     return if
       association.nil?
+
+    return if
+      association.marked_for_destruction? ||
+      association.destroyed?
 
     return if
       !has_role?(:admin) && !was_role?(:admin)

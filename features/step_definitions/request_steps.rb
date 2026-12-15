@@ -3,7 +3,7 @@
 World Rack::Test::Methods
 
 Before do
-  algorithms = %w[ed25519 rsa-pss-sha256 rsa-sha256]
+  algorithms = %w[ed25519 rsa-pss-sha256 rsa-sha256 ecdsa-p256]
 
   # Random accept signature
   header 'Keygen-Accept-Signature', %(algorithm="#{algorithms.sample}") if
@@ -50,6 +50,26 @@ Then /^time is unfrozen$/ do
   travel_back
 end
 
+When /^I send a HEAD request to "([^\"]*)"$/ do |path|
+  path = parse_path_placeholders(path, account: @account, bearer: @bearer, crypt: @crypt)
+
+  case %r{/accounts/(?<account>[^?#/]+)}.match(path)
+  in account: id if Keygen.singleplayer?
+    account = FindByAliasService.call(Account, id:, aliases: :slug) rescue nil
+
+    stub_env 'KEYGEN_ACCOUNT_ID', account&.id
+  else
+  end
+
+  Bullet.request do
+    unless path.starts_with?('//')
+      head "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+    else
+      head path
+    end
+  end
+end
+
 When /^I send a GET request to "([^\"]*)"$/ do |path|
   path = parse_path_placeholders(path, account: @account, bearer: @bearer, crypt: @crypt)
 
@@ -61,10 +81,12 @@ When /^I send a GET request to "([^\"]*)"$/ do |path|
   else
   end
 
-  unless path.starts_with?('//')
-    get "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
-  else
-    get path
+  Bullet.request do
+    unless path.starts_with?('//')
+      get "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+    else
+      get path
+    end
   end
 end
 
@@ -79,7 +101,13 @@ When /^I send a POST request to "([^\"]*)"$/ do |path|
   else
   end
 
-  post "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+  Bullet.request do
+    unless path.starts_with?('//')
+      post "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+    else
+      post path
+    end
+  end
 end
 
 When /^I send a PUT request to "([^\"]*)"$/ do |path|
@@ -93,7 +121,13 @@ When /^I send a PUT request to "([^\"]*)"$/ do |path|
   else
   end
 
-  put "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+  Bullet.request do
+    unless path.starts_with?('//')
+      put "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+    else
+      put path
+    end
+  end
 end
 
 When /^I send a PATCH request to "([^\"]*)"$/ do |path|
@@ -107,7 +141,13 @@ When /^I send a PATCH request to "([^\"]*)"$/ do |path|
   else
   end
 
-  patch "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+  Bullet.request do
+    unless path.starts_with?('//')
+      patch "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+    else
+      patch path
+    end
+  end
 end
 
 When /^I send a POST request to "([^\"]*)" with the following:$/ do |path, body|
@@ -122,7 +162,13 @@ When /^I send a POST request to "([^\"]*)" with the following:$/ do |path, body|
   else
   end
 
-  post "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body
+  Bullet.request do
+    unless path.starts_with?('//')
+      post "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body
+    else
+      post path, body
+    end
+  end
 end
 
 When /^I send a POST request to "([^\"]*)" with the following badly encoded data:$/ do |path, body|
@@ -137,7 +183,13 @@ When /^I send a POST request to "([^\"]*)" with the following badly encoded data
   else
   end
 
-  post "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body.encode!('CP1252')
+  Bullet.request do
+    unless path.starts_with?('//')
+      post "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body.encode!('CP1252')
+    else
+      post path, body.encode!('CP1252')
+    end
+  end
 end
 
 When /^I send a PATCH request to "([^\"]*)" with the following:$/ do |path, body|
@@ -152,7 +204,13 @@ When /^I send a PATCH request to "([^\"]*)" with the following:$/ do |path, body
   else
   end
 
-  patch "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body
+  Bullet.request do
+    unless path.starts_with?('//')
+      patch "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body
+    else
+      patch path, body
+    end
+  end
 end
 
 When /^I send a PUT request to "([^\"]*)" with the following:$/ do |path, body|
@@ -167,7 +225,13 @@ When /^I send a PUT request to "([^\"]*)" with the following:$/ do |path, body|
   else
   end
 
-  put "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body
+  Bullet.request do
+    unless path.starts_with?('//')
+      put "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body
+    else
+      put path, body
+    end
+  end
 end
 
 When /^I send a DELETE request to "([^\"]*)" with the following:$/ do |path, body|
@@ -182,9 +246,17 @@ When /^I send a DELETE request to "([^\"]*)" with the following:$/ do |path, bod
   else
   end
 
-  delete "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body
+  Bullet.request do
+    unless path.starts_with?('//')
+      delete "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}", body
+    else
+      delete path, body
+    end
+  end
 
-  drain_async_destroy_jobs
+  # FIXME(ezekg) sidekiq doesn't have a way to run a subset of jobs
+  #              inline like active job does
+  YankArtifactWorker.drain
 end
 
 When /^I send a DELETE request to "([^\"]*)"$/ do |path|
@@ -198,10 +270,16 @@ When /^I send a DELETE request to "([^\"]*)"$/ do |path|
   else
   end
 
-  delete "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+  Bullet.request do
+    unless path.starts_with?('//')
+      delete "//api.keygen.sh/#{@api_version}/#{path.sub(/^\//, '')}"
+    else
+      delete path
+    end
+  end
 
-  drain_async_destroy_jobs
-rescue Timeout::Error
+  YankArtifactWorker.drain
+rescue Timeout::Error # FIXME(ezekg) for simulating S3 timeouts
 end
 
 Then /^the response status should (?:contain|be) "([^\"]*)"$/ do |status|
@@ -228,7 +306,7 @@ end
 
 Then /^the response body should (?:contain|be) an array (?:with|of) (\d+) "([^\"]*)"$/ do |count, resource|
   json    = JSON.parse last_response.body
-  matches = json['data'].select { _1['type'] == resource.pluralize }
+  matches = json['data'].select { it['type'] == resource.pluralize }
 
   expect(matches.size).to eq count.to_i
 
@@ -453,6 +531,22 @@ Then /^the response body should (?:contain|be) an? "([^\"]*)" with (?:the|an?) (
     expect(signing_prefix).to eq 'key'
     expect(key).to eq val
     expect(ok).to be true
+  when 'ECDSA_P256_SIGN'
+    ec     = OpenSSL::PKey::EC.new(@account.ecdsa_public_key)
+    digest = OpenSSL::Digest::SHA256.new
+
+    data, encoded_sig   = json['data']['attributes']['key'].to_s.split "."
+    prefix, encoded_key = data.split('/')
+    key = Base64.urlsafe_decode64(encoded_key)
+    sig = Base64.urlsafe_decode64(encoded_sig)
+    val = value.to_s
+
+    ok = ec.verify(digest, sig, "key/#{encoded_key}") rescue false
+
+    expect(json['data']['type']).to eq resource.pluralize
+    expect(prefix).to eq 'key'
+    expect(key).to eq val
+    expect(ok).to be true
   else
     raise "unknown encryption scheme"
   end
@@ -657,6 +751,21 @@ Then /^the response body should a "license" that contains a valid "([^\"]*)" key
     ok = verify_key.verify(sig, signing_data)
 
     expect(ok).to be true
+  when 'ECDSA_P256_SIGN'
+    ec     = OpenSSL::PKey::EC.new(@account.ecdsa_public_key)
+    digest = OpenSSL::Digest::SHA256.new
+
+    signing_data, encoded_sig = encoded_key.split(".")
+    prefix, encoded_dataset   = signing_data.split("/")
+    dataset = JSON.parse(Base64.urlsafe_decode64(encoded_dataset))
+
+    expect(dataset).to include expected_dataset
+    expect(prefix).to eq 'key'
+
+    sig = Base64.urlsafe_decode64 encoded_sig
+    ok  = ec.verify(digest, sig, "key/#{encoded_dataset}") rescue false
+
+    expect(ok).to be true
   else
     raise "unknown encryption scheme"
   end
@@ -734,6 +843,21 @@ Then /^the response body should (?:contain|be) an array of errors?$/ do
   expect(json["errors"].size).to be >= 1
 end
 
+Then /^the response body should (?:contain|be) a "([^\"]*)" array$/ do |key|
+  json = JSON.parse last_response.body
+
+  expect(json).to have_key key
+  expect(json[key]).to be_an Array
+end
+
+Then /^the response body should (?:contain|be) a "([^\"]*)" array with (\d+) items$/ do |key, item_count|
+  json = JSON.parse last_response.body
+
+  expect(json).to have_key key
+  expect(json[key]).to be_an Array
+  expect(json[key].size).to eq item_count.to_i
+end
+
 Given /^the (\w+) error should have the following properties:$/ do |named_idx, body|
   body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
   json = JSON.parse(last_response.body)
@@ -778,7 +902,7 @@ Then /^the response body should (?:contain|be) an? "([^\"]*)" with(?: an?)? "([^
   expect(links.key?(link)).to be true
 end
 
-Then /^the response should contain the following headers:$/ do |body|
+Then /^the response(?: headers)? should contain the following(?: headers)?:$/ do |body|
   body    = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
   headers = JSON.parse(body)
 
@@ -787,15 +911,78 @@ Then /^the response should contain the following headers:$/ do |body|
   end
 end
 
+Then /^the response(?: headers)? should not contain the following(?: headers)?:$/ do |body|
+  body    = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
+  headers = JSON.parse(body)
+
+  headers.each do |key, value|
+    expect(last_response.headers[key]).to_not eq value&.strip
+  end
+end
+
+
 Then /^the response should contain the following raw headers:$/ do |body|
   body    = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
   headers = body.split(/\n/)
 
   headers.each do |raw|
-    key, value = raw.split(':')
+    key, value = raw.split(':', 2)
 
     expect(last_response.headers[key]).to eq value&.strip
   end
+end
+
+Then /^the response headers should contain "([^\"]+)" with (?:an?|the) (encrypted|signed) cookie:$/ do |header_name, cookie_jar_name, cookie_value|
+  expect(last_response.headers).to have_key header_name
+
+  cookie_value = parse_placeholders(cookie_value, account: @account, bearer: @bearer, crypt: @crypt)
+  header_value = last_response.headers[header_name]
+
+  expected = Rack::Utils.parse_cookies_header(cookie_value).transform_keys(&:downcase)
+  actual   = Rack::Utils.parse_cookies_header(header_value).transform_keys(&:downcase)
+
+  # decrypt response cookie values
+  request    = ActionDispatch::Request.new(last_request.env)
+  cookie_jar = ActionDispatch::Cookies::CookieJar.build(request, actual.to_h).send(cookie_jar_name)
+  cookies    = last_response.cookies.to_h
+
+  cookies.each do |key, *|
+    actual[key] = cookie_jar[key]
+  end
+
+  expect(actual).to include expected
+end
+
+Then /^the response headers should contain "([^\"]+)" with (?:a|the) cookie:$/ do |header_name, cookie_value|
+  expect(last_response.headers).to have_key header_name
+
+  cookie_value  = parse_placeholders(cookie_value, account: @account, bearer: @bearer, crypt: @crypt)
+  header_value  = last_response.headers[header_name]
+  header_values = header_value.split("\n")
+
+  expected = Rack::Utils.parse_cookies_header(cookie_value).transform_keys(&:downcase)
+  actual   = header_values.collect { Rack::Utils.parse_cookies_header(it).transform_keys(&:downcase) }
+
+  expect(actual).to include hash_including(expected)
+end
+
+Then /^the response headers should not contain "([^\"]+)" with (?:an?|the)(?: encrypted|signed)? cookie:$/ do |header_name, cookie_value|
+  cookie_value  = parse_placeholders(cookie_value, account: @account, bearer: @bearer, crypt: @crypt)
+  header_value  = last_response.headers[header_name]
+  header_values = header_value.split("\n")
+
+  expected = Rack::Utils.parse_cookies_header(cookie_value).transform_keys(&:downcase)
+  actual   = header_values.collect { Rack::Utils.parse_cookies_header(it).transform_keys(&:downcase) }
+
+  expect(actual).to_not include hash_including(expected)
+end
+
+Then /^the response headers should not contain "([^\"]+)"$/ do |header_name|
+  expect(last_response.headers).to_not have_key(header_name)
+end
+
+Then /^the response headers should contain "([^\"]+)" with "([^\"]+)"$/ do |header_name, header_value|
+  expect(last_response.headers).to include(header_name => header_value)
 end
 
 Then /^the response should contain a valid(?: "([^\"]+)")? signature header for "([^\"]+)"$/ do |expected_algorithm, account_id|
@@ -832,7 +1019,7 @@ Then /^the response should contain a valid(?: "([^\"]+)")? signature header for 
     if expected_algorithm.present?
       expect(algorithm).to eq expected_algorithm
     else
-      expect(algorithm).to satisfy { |v| %w[ed25519 rsa-pss-sha256 rsa-sha256].include?(v) }
+      expect(algorithm).to satisfy { |v| %w[ed25519 rsa-pss-sha256 rsa-sha256 ecdsa-p256].include?(v) }
     end
 
     expect(keyid).to eq account.id
@@ -905,6 +1092,9 @@ Then /^the response should be a "([^\"]+)" certificate signed using "([^\"]+)"$/
   when /rsa-sha256/
     rsa = OpenSSL::PKey::RSA.new(account.public_key)
     ok  = rsa.verify(OpenSSL::Digest::SHA256.new, sig_bytes, signing_data) rescue false
+  when /ecdsa-p256/
+    ec = OpenSSL::PKey::EC.new(account.ecdsa_public_key)
+    ok = ec.verify(OpenSSL::Digest::SHA256.new, sig_bytes, signing_data) rescue false
   end
 
   expect(ok).to be true
@@ -984,7 +1174,7 @@ Then /^the response should be a "([^\"]+)" certificate with the following encryp
   ciphertext,
   iv,
   tag         = enc.split('.')
-                   .map { Base64.strict_decode64(_1) }
+                   .map { Base64.strict_decode64(it) }
 
   aes.key = key
   aes.iv  = iv
@@ -1060,6 +1250,9 @@ Then /^the response body should be a "([^\"]+)" with a certificate signed using 
   when /rsa-sha256/
     rsa = OpenSSL::PKey::RSA.new(account.public_key)
     ok  = rsa.verify(OpenSSL::Digest::SHA256.new, sig_bytes, signing_data) rescue false
+  when /ecdsa-p256/
+    ec = OpenSSL::PKey::EC.new(account.ecdsa_public_key)
+    ok = ec.verify(OpenSSL::Digest::SHA256.new, sig_bytes, signing_data) rescue false
   end
 
   expect(ok).to be true
@@ -1072,6 +1265,10 @@ Then /^the response body should be a "([^\"]+)" with the following encoded certi
   res  = last_response
   json = JSON.parse(last_response.body)
   cert = json.dig('data', 'attributes', 'certificate')
+  alg  = json.dig('data', 'attributes', 'algorithm')
+
+  expect(alg).to start_with 'base64+'
+
   type = json.dig('data', 'type')
 
   expect(type).to eq resource_type.pluralize
@@ -1121,7 +1318,11 @@ Then /^the response body should be a "([^\"]+)" with the following encrypted cer
   res     = last_response
   json    = JSON.parse(last_response.body)
   cert    = json.dig('data', 'attributes', 'certificate')
-  type    = json.dig('data', 'type')
+  alg     = json.dig('data', 'attributes', 'algorithm')
+
+  expect(alg).to start_with 'aes-256-gcm+'
+
+  type = json.dig('data', 'type')
 
   expect(type).to eq resource_type.pluralize
 
@@ -1157,7 +1358,7 @@ Then /^the response body should be a "([^\"]+)" with the following encrypted cer
   ciphertext,
   iv,
   tag         = enc.split('.')
-                   .map { Base64.strict_decode64(_1) }
+                   .map { Base64.strict_decode64(it) }
 
   aes.key = key
   aes.iv  = iv
@@ -1226,10 +1427,47 @@ Then /^the response body should be an HTML document with the following xpaths:$/
   end
 end
 
+Then /^the response body should be a text document with the following content:$/ do |body|
+  body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
+
+  expect(last_response.body.strip).to eq body.strip
+end
+
+Then /^the response body should be a JSON document with the following content:$/ do |body|
+  body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
+
+  expected = JSON.pretty_generate(JSON.parse(body), indent: '  ')
+  actual   = JSON.pretty_generate(JSON.parse(last_response.body), indent: '  ')
+
+  expect(actual).to eq expected
+end
+
+Then /^the response body should be a gemspec with the following content:$/ do |body|
+  body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
+
+  decompressed = Zlib::Inflate.inflate(last_response.body)
+  deserialized = Marshal.load(decompressed)
+  gemspec      = deserialized.to_ruby
+
+  expect(gemspec.strip).to eq body.strip
+end
+
+Then /^the response body should be gemspecs with the following content:$/ do |body|
+  body = parse_placeholders(body, account: @account, bearer: @bearer, crypt: @crypt)
+
+  gz           = Zlib::GzipReader.new(StringIO.new(last_response.body.strip))
+  decompressed = gz.read
+  deserialized = Marshal.load(decompressed)
+  specs        = deserialized.inspect
+
+  # FIXME(ezekg) can we use prism to make this format-agnostic?
+  expect(specs).to eq body.strip
+end
+
 Given /^the JSON data should be sorted by "([^\"]+)"$/ do |key|
   data = JSON.parse(last_response.body)
              .fetch('data')
 
-  expect(data).to eq data.sort_by { _1.dig(*key.split('.')) }
+  expect(data).to eq data.sort_by { it.dig(*key.split('.')) }
                          .reverse
 end

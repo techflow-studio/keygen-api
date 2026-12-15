@@ -4,21 +4,24 @@
 # instead of editing this one. Cucumber will automatically load all features/**/*.rb
 # files.
 
-# frozen_string_literal: true
-
 require 'cucumber/rails'
 
-# Capybara defaults to CSS3 selectors rather than XPath.
-# If you'd prefer to use XPath, just uncomment this line and adjust any
-# selectors in your step definitions to use the XPath syntax.
-# Capybara.default_selector = :xpath
+# NB(ezekg) silence noisy SystemExit stack traces due to --fail-fast
+#
+#           at this point the interrupt has already been handled
+if ENV.key?('TEST_ENV_NUMBER')
+  trap('INT') { exit! }
+end
+
+# NB(ezekg) we do this manually in our own before/after hooks
+Cucumber::Rails::Database.autorun_database_cleaner = false
 
 # By default, any exception happening in your Rails application will bubble up
 # to Cucumber so that your scenario will fail. This is a different from how
 # your application behaves in the production environment, where an error page will
 # be rendered instead.
 #
-# Sometimes we want to override this default behaviour and allow Rails to rescue
+# Sometimes we want to override this default behavior and allow Rails to rescue
 # exceptions and display an error page (just like when the app is running in production).
 # Typical scenarios where you want to do this is when you test your error pages.
 # There are two ways to allow Rails to rescue exceptions:
@@ -30,12 +33,16 @@ require 'cucumber/rails'
 #
 ActionController::Base.allow_rescue = false
 
-# Remove/comment out the lines below if your app doesn't have a database.
-# For some databases (like MongoDB and CouchDB) you may need to use :truncation instead.
-begin
-  DatabaseCleaner.strategy = :transaction
-rescue NameError
-  raise "You need to add database_cleaner to your Gemfile (in the :test group) if you wish to use it."
+# eager load our application before configuring database cleaners
+Rails.application.eager_load!
+
+# NB(ezekg) for integration tests, our database resolver will select the replica on GETs
+#           so we need to use :truncation instead of :transaction, otherwise we can't read
+#           the other connection's uncommitted transaction before rollback.
+DatabaseCleaner[:active_record].strategy = [:truncation, except: %w[event_types permissions]]
+
+if Keygen.database.clickhouse_available? && Keygen.database.clickhouse_enabled?
+  DatabaseCleaner[:active_record, db: :clickhouse].strategy = :truncation
 end
 
 # You may also want to configure DatabaseCleaner to use different strategies for certain features and scenarios.
@@ -52,3 +59,8 @@ end
 #     DatabaseCleaner.strategy = :transaction
 #   end
 #
+
+# Possible values are :truncation and :transaction
+# The :transaction strategy is faster, but might give you threading problems.
+# See https://github.com/cucumber/cucumber-rails/blob/master/features/choose_javascript_database_strategy.feature
+Cucumber::Rails::Database.javascript_strategy = :none

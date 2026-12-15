@@ -2,9 +2,11 @@
 
 FactoryBot.define do
   factory :role do
-    initialize_with { new(**attributes) }
+    initialize_with { new(**attributes.reject { _2 in NIL_ACCOUNT }) }
 
+    account  { NIL_ACCOUNT }
     resource { nil }
+    name     { nil }
 
     trait :user do
       name { :user }
@@ -28,6 +30,10 @@ FactoryBot.define do
 
     trait :read_only do
       name { :read_only }
+    end
+
+    trait :environment do
+      name { :environment }
     end
 
     trait :product do

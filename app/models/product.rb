@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class Product < ApplicationRecord
+  include Keygen::PortableClass
   include Environmental
   include Accountable
   include Limitable
@@ -19,10 +20,11 @@ class Product < ApplicationRecord
   has_many :keys, through: :policies, source: :pool
   has_many :licenses, dependent: :destroy_async
   has_many :machines, through: :licenses
-  has_many :users, -> { distinct.reorder(created_at: DEFAULT_SORT_ORDER) }, through: :licenses do
+  has_many :users, -> { distinct.reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER) }, through: :licenses do
     def owners = where.not(licenses: { user_id: nil })
   end
   has_many :tokens, as: :bearer, dependent: :destroy_async
+  has_many :sessions, as: :bearer, dependent: :destroy_async
   has_many :releases, inverse_of: :product, dependent: :destroy_async
   has_many :release_packages, inverse_of: :product, dependent: :destroy_async
   has_many :release_engines, through: :release_packages, source: :engine
@@ -40,10 +42,24 @@ class Product < ApplicationRecord
 
   before_create -> { self.distribution_strategy = 'LICENSED' }, if: -> { distribution_strategy.nil? }
 
-  validates :name, presence: true
-  validates :url, url: { protocols: %w[https http] }, allow_nil: true
-  validates :metadata, length: { maximum: 64, message: "too many keys (exceeded limit of 64 keys)" }
+  validates :code,
+    exclusion: { in: EXCLUDED_ALIASES, message: 'is reserved' },
+    uniqueness: { case_sensitive: false, scope: :account_id },
+    length: { minimum: 1, maximum: 255 },
+    format: { without: UUID_RE },
+    allow_blank: false,
+    allow_nil: true
+
+  validates :name, presence: true, length: { maximum: 255 }
+  validates :url, url: { protocols: %w[https http], resolve: false }, length: { maximum: 255 }, allow_nil: true
   validates :distribution_strategy, inclusion: { in: DISTRIBUTION_STRATEGIES, message: "unsupported distribution strategy" }, allow_nil: true
+
+  validates :metadata,
+    json: {
+      maximum_bytesize: 16.kilobytes,
+      maximum_depth: 4,
+      maximum_keys: 64,
+    }
 
   scope :search_id, -> (term) {
     identifier = term.to_s
@@ -105,11 +121,12 @@ class Product < ApplicationRecord
 
   scope :for_license, -> id {
     joins(:licenses).where(licenses: { id: })
+                    .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
                     .licensed
                     .distinct
                     .union(open)
                     .reorder(
-                      created_at: DEFAULT_SORT_ORDER,
+                      "#{table_name}.created_at": DEFAULT_SORT_ORDER,
                     )
   }
 
@@ -122,9 +139,10 @@ class Product < ApplicationRecord
                    .distinct
 
     from(products, table_name)
+      .reorder("#{table_name}.created_at": DEFAULT_SORT_ORDER)
       .union(open)
       .reorder(
-        created_at: DEFAULT_SORT_ORDER,
+        "#{table_name}.created_at": DEFAULT_SORT_ORDER,
       )
   }
 

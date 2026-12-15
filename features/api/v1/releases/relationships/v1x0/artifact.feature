@@ -374,6 +374,121 @@ Feature: Release artifact relationship
     Then the response status should be "303"
     And the response body should be an "artifact"
 
+  Scenario: License retrieves the artifact for a release of their product (expired before release, backdated, revoke access)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for an existing "product"
+    And the first "policy" has the following attributes:
+      """
+      { "expirationStrategy": "REVOKE_ACCESS" }
+      """
+    And the current account has 1 "license" for an existing "policy"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "$time.3.months.ago" }
+      """
+    And the current account has 3 "releases" for the first "product"
+    And the first "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "$time.4.months.ago",
+        "createdAt": "$time.2.months.ago"
+      }
+      """
+    And the current account has 1 "artifact" for the first "release"
+    And I am a license of account "test1"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a GET request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "404"
+
+  Scenario: License retrieves the artifact for a release of their product (expired before release, backdated, restrict access)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for an existing "product"
+    And the first "policy" has the following attributes:
+      """
+      { "expirationStrategy": "RESTRICT_ACCESS" }
+      """
+    And the current account has 1 "license" for an existing "policy"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "$time.3.months.ago" }
+      """
+    And the current account has 3 "releases" for the first "product"
+    And the first "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "$time.4.months.ago",
+        "createdAt": "$time.2.months.ago"
+      }
+      """
+    And the current account has 1 "artifact" for the first "release"
+    And I am a license of account "test1"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a GET request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "303"
+    And the response body should be an "artifact"
+
+  Scenario: License retrieves the artifact for a release of their product (expired before release, backdated, maintain access)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for an existing "product"
+    And the first "policy" has the following attributes:
+      """
+      { "expirationStrategy": "MAINTAIN_ACCESS" }
+      """
+    And the current account has 1 "license" for an existing "policy"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "$time.3.months.ago" }
+      """
+    And the current account has 3 "releases" for the first "product"
+    And the first "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "$time.4.months.ago",
+        "createdAt": "$time.2.months.ago"
+      }
+      """
+    And the current account has 1 "artifact" for the first "release"
+    And I am a license of account "test1"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a GET request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "303"
+    And the response body should be an "artifact"
+
+  Scenario: License retrieves the artifact for a release of their product (expired before release, backdated, allow access)
+    Given the current account is "test1"
+    And the current account has 1 "product"
+    And the current account has 1 "policy" for an existing "product"
+    And the first "policy" has the following attributes:
+      """
+      { "expirationStrategy": "ALLOW_ACCESS" }
+      """
+    And the current account has 1 "license" for an existing "policy"
+    And the first "license" has the following attributes:
+      """
+      { "expiry": "$time.3.months.ago" }
+      """
+    And the current account has 3 "releases" for the first "product"
+    And the first "release" has the following attributes:
+      """
+      {
+        "backdatedTo": "$time.4.months.ago",
+        "createdAt": "$time.2.months.ago"
+      }
+      """
+    And the current account has 1 "artifact" for the first "release"
+    And I am a license of account "test1"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a GET request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "303"
+    And the response body should be an "artifact"
+
   Scenario: License retrieves the artifact for a release of their product (suspended)
     Given the current account is "test1"
     And the current account has 1 "product"
@@ -1552,6 +1667,39 @@ Feature: Release artifact relationship
     When I send a PUT request to "/accounts/test1/releases/$0/artifact"
     Then the response status should be "404"
 
+  Scenario: Sales agent uploads an artifact for a release
+    Given the current account is "test1"
+    And the current account has 1 "sales-agent"
+    And I am a sales agent of account "test1"
+    And the current account has 3 draft "releases"
+    And the current account has 1 waiting "artifact" for the first "release"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a PUT request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "403"
+
+  Scenario: Support agent uploads an artifact for a release
+    Given the current account is "test1"
+    And the current account has 1 "support-agent"
+    And I am a support agent of account "test1"
+    And the current account has 3 draft "releases"
+    And the current account has 1 waiting "artifact" for the first "release"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a PUT request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "403"
+
+  Scenario: Read-only uploads an artifact for a release
+    Given the current account is "test1"
+    And the current account has 1 "read-only"
+    And I am a read only of account "test1"
+    And the current account has 3 draft "releases"
+    And the current account has 1 waiting "artifact" for the first "release"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a PUT request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "403"
+
   Scenario: Admin uploads an artifact with a binary request body (binary content type)
     Given I am an admin of account "test1"
     And the current account is "test1"
@@ -1771,6 +1919,42 @@ Feature: Release artifact relationship
     And I use API version "1.0"
     When I send a DELETE request to "/accounts/test1/releases/$0/artifact"
     Then the response status should be "404"
+    And the first "release" should not be yanked
+
+  Scenario: Sales agent yanks an artifact for a release
+    Given the current account is "test1"
+    And the current account has 1 "sales-agent"
+    And I am a sales agent of account "test1"
+    And the current account has 3 "releases"
+    And the current account has 1 "artifact" for the first "release"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a DELETE request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "403"
+    And the first "release" should not be yanked
+
+  Scenario: Support agent yanks an artifact for a release
+    Given the current account is "test1"
+    And the current account has 1 "support-agent"
+    And I am a support agent of account "test1"
+    And the current account has 3 "releases"
+    And the current account has 1 "artifact" for the first "release"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a DELETE request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "403"
+    And the first "release" should not be yanked
+
+  Scenario: Read-only yanks an artifact for a release
+    Given the current account is "test1"
+    And the current account has 1 "read-only"
+    And I am a read only of account "test1"
+    And the current account has 3 "releases"
+    And the current account has 1 "artifact" for the first "release"
+    And I use an authentication token
+    And I use API version "1.0"
+    When I send a DELETE request to "/accounts/test1/releases/$0/artifact"
+    Then the response status should be "403"
     And the first "release" should not be yanked
 
   # Expiration basis
